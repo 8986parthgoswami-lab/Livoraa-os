@@ -8,6 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.models import AuditLog
 
+# Last line of defence: a field with one of these words in its name is never stored.
+_SECRET_WORDS = ("password", "token", "secret", "code", "hash", "document", "storage_key")
+
+
+def _without_secrets(details: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: "hidden" if any(word in key.lower() for word in _SECRET_WORDS) else value
+        for key, value in details.items()
+    }
+
 
 def record(
     db: Session,
@@ -28,6 +38,6 @@ def record(
             entity_type=entity_type,
             entity_id=entity_id,
             ip=ip,
-            details=details or {},
+            details=_without_secrets(details or {}),
         )
     )

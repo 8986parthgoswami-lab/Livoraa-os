@@ -134,6 +134,7 @@ def add_photo(
             "property_id": str(prop.id),
             "unit_id": str(unit_id) if unit_id else None,
             "purpose": purpose,
+            "replaced": old_logo is not None,
         },
     )
     get_storage().save(key, image)
@@ -156,7 +157,7 @@ def read_photo(property_id: uuid.UUID, photo_id: uuid.UUID, ctx: Viewer, db: Db)
     return Response(
         data,
         media_type=photo.content_type,
-        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+        headers={"Cache-Control": "private, max-age=300", "Vary": "Cookie"},
     )
 
 

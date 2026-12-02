@@ -1,4 +1,4 @@
-// Typed client for the Milestone 1 API. The session lives in an HttpOnly cookie, never in JS.
+// Typed client for the LIVORAA OS API. The session lives in an HttpOnly cookie, never in JS.
 
 export type Role = 'owner' | 'manager' | 'reception' | 'housekeeping'
 export type UnitKind = 'room' | 'apartment_suite'

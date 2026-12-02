@@ -7,7 +7,14 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 
 from app.core.security import normalize_email, normalize_phone
 from app.models import Role, UnitKind, UnitStatus
@@ -22,9 +29,16 @@ def _tz(value: str) -> str:
 def _https(value: str) -> str:
     try:
         parts = urlsplit(value)
+        _ = parts.port  # raises when the port is not a valid number
     except ValueError:
         parts = None
-    if parts is None or not value.startswith("https://") or not parts.hostname:
+    if (
+        parts is None
+        or not value.startswith("https://")
+        or not parts.hostname
+        # "https://maps.google.com@evil.example" shows one site and opens another.
+        or "@" in parts.netloc
+    ):
         raise ValueError("Enter a full link starting with https://")
     return value
 
@@ -43,15 +57,30 @@ def _local_time(value: time) -> time:
     return value.replace(second=0, microsecond=0)
 
 
-# PostgreSQL text cannot hold NUL or other control characters usefully; reject them.
-_PRINTABLE = r"^[^\x00-\x1f\x7f]+$"
+def _visible(value: str) -> str:
+    if not any(c.isalnum() for c in value):
+        raise ValueError("Use at least one letter or number")
+    return value
+
+
+def _not_bool(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("Enter a number")
+    return value
+
+
+# Rejects control characters, and invisible or text-reversing ones that make two names look the
+# same. Joiners (U+200C, U+200D) stay allowed: Hindi spelling needs them.
+_PRINTABLE = r"^[^\x00-\x1f\x7f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+$"
 Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=_PRINTABLE),
+    AfterValidator(_visible),
 ]
 ShortName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=_PRINTABLE),
+    AfterValidator(_visible),
 ]
 LongText = Annotated[
     str,
@@ -76,7 +105,7 @@ Amenity = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=_PRINTABLE)
 ]
 Amenities = Annotated[list[Amenity], Field(max_length=40), AfterValidator(_amenities)]
-Capacity = Annotated[int, Field(ge=1, le=100)]
+Capacity = Annotated[int, BeforeValidator(_not_bool), Field(ge=1, le=100)]
 Rate = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 TaxRate = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
 Email = Annotated[str, StringConstraints(pattern=_PRINTABLE), AfterValidator(normalize_email)]

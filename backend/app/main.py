@@ -14,6 +14,7 @@ from app.api.photos import router as photos_router
 from app.api.properties import router as properties_router
 from app.api.team import router as team_router
 from app.core.config import get_settings
+from app.core.middleware import SafetyMiddleware
 
 
 def _validation_error(_: Request, exc: Exception) -> JSONResponse:
@@ -32,15 +33,16 @@ def _integrity_error(_: Request, exc: Exception) -> JSONResponse:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    is_prod = settings.app_env == "production"
+    local = settings.app_env in ("development", "test")
     app = FastAPI(
         title="LIVORAA OS API",
         version="0.0.0",
-        # Interactive docs are useful locally but should not be public in production.
-        docs_url=None if is_prod else "/api/docs",
+        # Interactive docs are useful locally but should not be public once deployed.
+        docs_url="/api/docs" if local else None,
         redoc_url=None,
-        openapi_url=None if is_prod else "/api/openapi.json",
+        openapi_url="/api/openapi.json" if local else None,
     )
+    app.add_middleware(SafetyMiddleware, https=not local)
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,

@@ -4,7 +4,7 @@ import { useAction } from '../../lib/hooks'
 import { changedFields, KIND_LABEL, rupees, STATUS_LABEL } from './format'
 import { Photos } from './Photos'
 import { QrCode } from './QrCode'
-import { ErrorNote, Fact, TextField } from './shared'
+import { ConfirmButton, ErrorNote, Fact, TextField } from './shared'
 
 export function UnitDetail({
   unit,
@@ -32,7 +32,9 @@ export function UnitDetail({
       <section className="card" aria-labelledby="unit-heading">
         <div className="row-static">
           <h1 id="unit-heading">{unit.name}</h1>
-          <span className={`pill status-${unit.status}`}>{STATUS_LABEL[unit.status]}</span>
+          <span className={`pill ${unit.is_active ? `status-${unit.status}` : ''}`}>
+            {unit.is_active ? STATUS_LABEL[unit.status] : 'Inactive'}
+          </span>
         </div>
         <dl className="facts">
           <Fact label="Type">{KIND_LABEL[unit.kind]}</Fact>
@@ -41,7 +43,7 @@ export function UnitDetail({
           <Fact label="Tax rate">{unit.tax_rate && `${unit.tax_rate}%`}</Fact>
           <Fact label="Amenities">{unit.amenities.join(', ')}</Fact>
           <Fact label="Status note">{unit.status_note}</Fact>
-          {!unit.is_active && <Fact label="Availability">Inactive</Fact>}
+          {!unit.is_active && <Fact label="Last status">{STATUS_LABEL[unit.status]}</Fact>}
         </dl>
       </section>
       {can('unit.status') && (
@@ -121,6 +123,9 @@ function UnitForm({
   canAdmin: boolean
   onSaved: () => void
 }) {
+  // What this form started from. Comparing with a refreshed unit instead would send back old
+  // values and undo someone else's change.
+  const [base, setBase] = useState(unit)
   const [name, setName] = useState(unit.name)
   const [kind, setKind] = useState(unit.kind)
   const [tax, setTax] = useState(unit.tax_rate ?? '')
@@ -133,7 +138,12 @@ function UnitForm({
   const save = (body: object) =>
     run(async () => {
       setSaved(false)
-      if (Object.keys(body).length > 0) await api('PATCH', path, body)
+      if (Object.keys(body).length > 0) {
+        const result = await api<Unit>('PATCH', path, body)
+        // Only the fields just sent; the rest may hold other people's newer values.
+        const sent = Object.entries(result).filter(([key]) => key in body)
+        setBase((b) => ({ ...b, ...Object.fromEntries(sent) }))
+      }
       setSaved(true)
       onSaved()
     })
@@ -143,7 +153,7 @@ function UnitForm({
       className="card"
       onSubmit={(e) => {
         e.preventDefault()
-        const before = { ...unit, capacity: unit.capacity?.toString() ?? null }
+        const before = { ...base, capacity: base.capacity?.toString() ?? null }
         const text = { capacity, base_rate: rate, ...(canAdmin ? { name, tax_rate: tax } : {}) }
         const { capacity: newCapacity, ...rest } = changedFields(before, text)
         const list = amenities
@@ -155,8 +165,8 @@ function UnitForm({
           ...(newCapacity === undefined
             ? {}
             : { capacity: newCapacity === null ? null : Number(newCapacity) }),
-          ...(list.join('\n') === unit.amenities.join('\n') ? {} : { amenities: list }),
-          ...(canAdmin && kind !== unit.kind ? { kind } : {}),
+          ...(list.join('\n') === base.amenities.join('\n') ? {} : { amenities: list }),
+          ...(canAdmin && kind !== base.kind ? { kind } : {}),
         })
       }}
     >
@@ -214,14 +224,13 @@ function UnitForm({
         Save unit
       </button>
       {canAdmin && (
-        <button
-          type="button"
-          className="button-quiet"
+        <ConfirmButton
+          key={String(unit.is_active)}
+          label={unit.is_active ? 'Deactivate unit' : 'Activate unit'}
+          confirmLabel={unit.is_active ? 'Tap again to deactivate' : 'Tap again to activate'}
           disabled={busy}
-          onClick={() => void save({ is_active: !unit.is_active })}
-        >
-          {unit.is_active ? 'Deactivate unit' : 'Activate unit'}
-        </button>
+          onConfirm={() => void save({ is_active: !unit.is_active })}
+        />
       )}
     </form>
   )

@@ -68,6 +68,12 @@ it.each<[string, Record<string, unknown>, unknown]>([
   ],
   // Re-saving the same amount written differently is not a change.
   ['unit.updated', { base_rate: ['1800.00', '1800'] }, []],
+  [
+    'photo.added',
+    { purpose: 'logo', replaced: true },
+    [{ label: 'Type', after: 'Logo (replaced the old one)' }],
+  ],
+  ['photo.deleted', { purpose: 'photo' }, [{ label: 'Type', after: 'Photo' }]],
   ['auth.login', { method: 'password' }, []],
 ])('describes %s %j', (action, details, expected) => {
   expect(changesIn(entry(action, details))).toEqual(expected)

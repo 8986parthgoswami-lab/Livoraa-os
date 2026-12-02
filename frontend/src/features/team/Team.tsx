@@ -9,6 +9,8 @@ import {
   type Role,
 } from '../../lib/client'
 import { useAction, useLoad } from '../../lib/hooks'
+import { changedFields } from '../properties/format'
+import { ConfirmButton, TextField } from '../properties/shared'
 
 interface Secret {
   name: string
@@ -67,6 +69,8 @@ export function Team({ me }: { me: Me }) {
     </>
   )
 }
+
+const sameIds = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join()
 
 function PropertyChoices({
   properties,
@@ -128,6 +132,9 @@ function MemberRow({
   onSecret: (r: MemberCreated) => void
 }) {
   const [editing, setEditing] = useState(false)
+  const [contact, setContact] = useState({ full_name: '', email: '', phone: '' })
+  const set = (key: keyof typeof contact) => (value: string) =>
+    setContact((c) => ({ ...c, [key]: value }))
   const [role, setRole] = useState(member.role)
   const [assigned, setAssigned] = useState(member.property_ids)
   const { busy, error, run } = useAction()
@@ -166,6 +173,11 @@ function MemberRow({
             type="button"
             className="button-quiet"
             onClick={() => {
+              setContact({
+                full_name: member.full_name,
+                email: member.email ?? '',
+                phone: member.phone ?? '',
+              })
               setRole(member.role)
               setAssigned(member.property_ids)
               setEditing(true)
@@ -181,9 +193,28 @@ function MemberRow({
           className="stack"
           onSubmit={(e) => {
             e.preventDefault()
-            void patch({ role, property_ids: assigned })
+            void patch({
+              ...changedFields({ ...member }, contact),
+              ...(role === member.role ? {} : { role }),
+              ...(sameIds(assigned, member.property_ids) ? {} : { property_ids: assigned }),
+            })
           }}
         >
+          <TextField
+            label="Name"
+            value={contact.full_name}
+            onChange={set('full_name')}
+            maxLength={120}
+            required
+          />
+          <TextField label="Phone" type="tel" value={contact.phone} onChange={set('phone')} />
+          <TextField
+            label="Email address"
+            type="email"
+            value={contact.email}
+            onChange={set('email')}
+          />
+          <p className="muted">Changing role, phone or email signs them out.</p>
           <RoleSelect value={role} onChange={setRole} />
           {role !== 'owner' && (
             <PropertyChoices properties={properties} selected={assigned} onChange={setAssigned} />
@@ -191,27 +222,26 @@ function MemberRow({
           <button className="button" disabled={busy}>
             Save changes
           </button>
-          <button
-            type="button"
-            className="button-quiet"
+          <ConfirmButton
+            label="Reset password"
+            confirmLabel="Tap again: their old password will stop working"
             disabled={busy}
-            onClick={() =>
+            onConfirm={() =>
               void run(async () => {
                 onSecret(await api<MemberCreated>('POST', `/team/${member.id}/reset-password`))
                 setEditing(false)
               })
             }
-          >
-            Reset password
-          </button>
-          <button
-            type="button"
-            className="button-quiet"
+          />
+          <ConfirmButton
+            key={String(member.is_active)}
+            label={member.is_active ? 'Deactivate' : 'Activate'}
+            confirmLabel={
+              member.is_active ? 'Tap again: they will be signed out' : 'Tap again to activate'
+            }
             disabled={busy}
-            onClick={() => void patch({ is_active: !member.is_active })}
-          >
-            {member.is_active ? 'Deactivate' : 'Activate'}
-          </button>
+            onConfirm={() => void patch({ is_active: !member.is_active })}
+          />
           <button type="button" className="button-quiet" onClick={() => setEditing(false)}>
             Cancel
           </button>

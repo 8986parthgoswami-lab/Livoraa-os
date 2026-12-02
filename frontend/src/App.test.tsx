@@ -385,3 +385,82 @@ describe('owner tasks', () => {
     )
   })
 })
+
+describe('safe editing', () => {
+  it('does not undo a price someone else changed while the form was open', async () => {
+    let unit = { ...UNIT }
+    const calls = signedIn('owner', {
+      'GET /api/properties/p1/units': () => [200, [unit]],
+      'PUT /api/properties/p1/units/u1/status': () => {
+        unit = { ...unit, base_rate: '3000.00', status: 'blocked', status_changed_at: 'later' }
+        return [200, unit]
+      },
+      'PATCH /api/properties/p1/units/u1': () => [200, { ...unit, capacity: 4 }],
+    })
+    render(<App />)
+    await openProperty()
+    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save status' }))
+    await screen.findByText('₹3,000.00')
+    const guests = screen.getByLabelText('Number of guests')
+    await userEvent.clear(guests)
+    await userEvent.type(guests, '4')
+    await userEvent.click(screen.getByRole('button', { name: 'Save unit' }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === 'PATCH /api/properties/p1/units/u1')?.body).toEqual({
+        capacity: 4,
+      }),
+    )
+    await screen.findByText('Saved.')
+    await userEvent.type(screen.getByLabelText('Tax rate (%)'), '5')
+    await userEvent.click(screen.getByRole('button', { name: 'Save unit' }))
+    await waitFor(() => {
+      const saves = calls.filter((c) => c.key === 'PATCH /api/properties/p1/units/u1')
+      expect(saves.at(-1)?.body).toEqual({ tax_rate: '5' })
+    })
+  })
+
+  it('asks twice before deactivating a unit', async () => {
+    const key = 'PATCH /api/properties/p1/units/u1'
+    const calls = signedIn('owner', { [key]: [200, { ...UNIT, is_active: false }] })
+    render(<App />)
+    await openProperty()
+    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Deactivate unit' }))
+    expect(calls.some((c) => c.key === key)).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Tap again to deactivate' }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === key)?.body).toEqual({ is_active: false }),
+    )
+  })
+
+  it('edits a team member’s contact details and sends only what changed', async () => {
+    const member = {
+      id: 'm1',
+      full_name: 'Old Name',
+      role: 'reception',
+      email: 'r@example.test',
+      phone: null,
+      is_active: true,
+      property_ids: ['p1'],
+    }
+    const calls = signedIn('owner', {
+      'GET /api/team': [200, [member]],
+      'PATCH /api/team/m1': [200, member],
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Team' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Old Name' }))
+    const name = screen.getByLabelText('Name')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'New Name')
+    await userEvent.type(screen.getByLabelText('Phone'), '9876500000')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === 'PATCH /api/team/m1')?.body).toEqual({
+        full_name: 'New Name',
+        phone: '9876500000',
+      }),
+    )
+  })
+})

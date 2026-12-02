@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 export function ErrorNote({ text }: { text: string | null | undefined }) {
   return text ? (
@@ -6,6 +6,12 @@ export function ErrorNote({ text }: { text: string | null | undefined }) {
       {text}
     </p>
   ) : null
+}
+
+const PATTERN = { numeric: '[0-9]+', decimal: '[0-9]+([.][0-9]{1,2})?' }
+const HINT = {
+  numeric: 'Use digits only, for example 2',
+  decimal: 'Use digits only, for example 2500 or 2499.50',
 }
 
 export function TextField({
@@ -22,7 +28,7 @@ export function TextField({
   label: ReactNode
   value: string
   onChange: (value: string) => void
-  type?: 'text' | 'tel' | 'url' | 'time'
+  type?: 'text' | 'tel' | 'email' | 'url' | 'time'
   long?: boolean
   required?: boolean
   maxLength?: number
@@ -40,11 +46,41 @@ export function TextField({
           {...common}
           type={type}
           inputMode={inputMode}
-          pattern={inputMode === 'numeric' ? '[0-9]+' : undefined}
+          pattern={inputMode && PATTERN[inputMode]}
+          title={inputMode && HINT[inputMode]}
           onChange={(e) => onChange(e.target.value)}
         />
       )}
     </label>
+  )
+}
+
+/** Needs two taps, so one slip cannot hide a property, unit or person. */
+export function ConfirmButton({
+  label,
+  confirmLabel,
+  disabled,
+  onConfirm,
+}: {
+  label: string
+  confirmLabel: string
+  disabled: boolean
+  onConfirm: () => void
+}) {
+  const [asked, setAsked] = useState(false)
+  return (
+    <button
+      type="button"
+      className="button-quiet"
+      disabled={disabled}
+      onBlur={() => setAsked(false)}
+      onClick={() => {
+        setAsked(!asked)
+        if (asked) onConfirm()
+      }}
+    >
+      {asked ? confirmLabel : label}
+    </button>
   )
 }
 

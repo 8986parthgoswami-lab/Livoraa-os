@@ -18,6 +18,8 @@ def get_engine() -> Engine:
     return create_engine(
         str(settings.database_url),
         pool_pre_ping=True,
+        # Errors in the server log must not contain personal data or password hashes.
+        hide_parameters=True,
         connect_args={
             "connect_timeout": settings.db_connect_timeout,
             "options": "-c timezone=UTC",

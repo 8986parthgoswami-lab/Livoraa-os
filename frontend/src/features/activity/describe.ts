@@ -30,7 +30,7 @@ const FIELD_LABEL: Record<string, string> = {
   checkout_time: 'Check-out by',
   checkin_instructions: 'Check-in instructions',
   house_rules: 'House rules',
-  accent_color: 'Colour',
+  accent_color: 'Brand color',
   kind: 'Type',
   capacity: 'Number of guests',
   base_rate: 'Price per night',
@@ -81,6 +81,10 @@ const EDITED = new Set([
 
 export function changesIn(entry: AuditEntry): Change[] {
   const { action, details, names } = entry
+  if (action === 'photo.added' || action === 'photo.deleted') {
+    const kind = details.purpose === 'logo' ? 'Logo' : 'Photo'
+    return [{ label: 'Type', after: details.replaced ? `${kind} (replaced the old one)` : kind }]
+  }
   const fields = Object.entries(details).filter(([field]) => field in FIELD_LABEL)
   if (ADDED.has(action)) {
     return fields

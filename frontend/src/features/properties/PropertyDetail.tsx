@@ -10,7 +10,7 @@ import {
 import { useAction, useLoad } from '../../lib/hooks'
 import { changedFields, KIND_LABEL, rupees, STATUS_LABEL } from './format'
 import { Logo, Photos } from './Photos'
-import { ErrorNote, Fact, TextField } from './shared'
+import { ConfirmButton, ErrorNote, Fact, TextField } from './shared'
 import { UnitDetail } from './UnitDetail'
 
 export function PropertyDetail({
@@ -254,7 +254,13 @@ function DetailsForm({
           </label>
         </>
       )}
-      <TextField label="Address" value={form.address} onChange={set('address')} long />
+      <TextField
+        label="Address"
+        value={form.address}
+        onChange={set('address')}
+        maxLength={4000}
+        long
+      />
       <TextField
         label="Map link"
         type="url"
@@ -313,14 +319,17 @@ function DetailsForm({
         Save details
       </button>
       {canAdmin && (
-        <button
-          type="button"
-          className="button-quiet"
+        <ConfirmButton
+          key={String(property.is_active)}
+          label={property.is_active ? 'Deactivate property' : 'Activate property'}
+          confirmLabel={
+            property.is_active
+              ? 'Tap again: staff will no longer see it'
+              : 'Tap again to activate it for staff'
+          }
           disabled={busy}
-          onClick={() => void save({ is_active: !property.is_active })}
-        >
-          {property.is_active ? 'Deactivate property' : 'Activate property'}
-        </button>
+          onConfirm={() => void save({ is_active: !property.is_active })}
+        />
       )}
       <button type="button" className="button-quiet" onClick={onClose}>
         Cancel

@@ -7,7 +7,7 @@
   --color-muted: #5d665e;
   --color-accent: #2f4a36;
   --color-accent-contrast: #ffffff;
-  --color-olive: #6b7a3c;
+  --color-olive: #5f6d33;
   --color-ok-bg: #e5efe3;
   --color-ok-text: #24502e;
   --color-bad-bg: #f7e4dc;
@@ -79,6 +79,8 @@ p {
 h1 {
   font-size: 2rem;
   line-height: 1.15;
+  font-family: Georgia, 'Noto Serif', 'Noto Serif Devanagari', serif;
+  font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--color-accent);
 }

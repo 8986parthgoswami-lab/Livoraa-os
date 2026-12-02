@@ -265,11 +265,11 @@ def read_qr(
         svg, kind="svg", xmldecl=False, svgns=True, omitsize=True, border=4
     )
     response.headers["Cache-Control"] = "no-store"
-    host = get_settings().public_app_url.host
+    public = get_settings().public_app_url
     return QrOut(
         url=url,
         svg=svg.getvalue().decode(),
-        ready_to_print=host not in ("localhost", "127.0.0.1"),
+        ready_to_print=public.scheme == "https" and public.host not in ("localhost", "127.0.0.1"),
     )
 
 
