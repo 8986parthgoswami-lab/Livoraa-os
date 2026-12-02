@@ -1,0 +1,42 @@
+# LIVORAA OS — Build Plan
+
+This plan sequences the approved V1 PRD into testable milestones. It does not authorize features excluded from V1.
+
+## 0 — Repository and environment
+Inspect machine/repository; confirm Git, Docker, Node.js and Python; choose pinned compatible versions; create repository structure, env examples, local Docker Compose, health checks, formatting, linting, type checks, migrations and tests.
+**Acceptance:** clean setup starts database and frontend/backend health checks using documented commands.
+
+## 1 — Foundation
+Business/tenant model, authentication, session lifecycle, Owner/Manager/Reception/Housekeeping roles, property assignment, server-side property scoping, cities, properties, atomic units and audit-log foundation.
+**Acceptance:** tests prove cross-tenant and unauthorized property access is denied.
+
+## 2 — Properties and units
+Property profile, caretaker, address, check-in/out, house rules, branding, atomic room/apartment/suite units, rates, capacity, amenities, photos, status and unique unguessable QR token.
+
+## 3 — Bookings and calendar
+Create/edit/cancel, source tracking, history, master calendar, date blocking, availability, database-enforced same-unit overlap protection, back-to-back stays, iCal import/export and conflict alerts.
+**Acceptance:** concurrent booking tests cannot create overlapping reservations.
+
+## 4 — Guests and stay workflow
+Guest profile matching by phone, stay history, notes, preferences, secure ID upload, check-in/check-out and event-driven unit status.
+
+## 5 — Payments and finance
+Payment records, booking totals/received/pending, receipts, extras, checkout bills, configurable GST invoices, expenses, summaries and manual OTA payout tracking. CA review required before production tax use.
+
+## 6 — Staff operations
+Tasks, assignment, status, due times, overdue alerts, automatic housekeeping task on checkout, maintenance complaints, optional unit blocking and simple housekeeping interface.
+
+## 7 — Communication
+Property-specific English/Hindi templates, placeholders, message log, configurable triggers and click-to-chat fallback. WhatsApp API only after credentials, approval and cost are confirmed.
+
+## 8 — Guest QR portal
+Public no-login portal with unguessable token, property information, view-only menu and service requests. Rate-limit requests and expose no booking/payment details or other guests' information.
+
+## 9 — Control Centre and reports
+Owner dashboard and five fixed reports: occupancy, revenue, expenses/profit, property performance and booking-source performance. PDF/Excel export.
+
+## 10 — Hardening and pilot
+Security review, tenant-isolation tests, backup/restore test, audit coverage, monitoring, performance/accessibility checks, privacy/legal review and pilot on Livoraa Stays and Signature Suite.
+
+## Explicitly defer
+Native apps, two-way OTA/channel-manager APIs, payment gateway automation, food ordering/payment, inventory/purchasing, AI assistant, dynamic pricing, room subdivision, group bookings, GST e-invoicing/returns/ITC, custom report builder, Tally integration, direct booking engine, loyalty, guest accounts, smart locks/IoT, offline mode, Form C reporting and languages beyond English/Hindi.

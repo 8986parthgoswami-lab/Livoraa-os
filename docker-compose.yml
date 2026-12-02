@@ -1,0 +1,32 @@
+# Local development only. Not a production configuration.
+# Usage (from the repo root, after copying .env.example to .env):
+#   docker compose up -d db
+name: livoraa-os
+
+services:
+  db:
+    # Major version pinned; minor/patch updates are picked up on `docker compose pull`.
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # Bound to loopback only, so the database is not exposed to your network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - livoraa_pgdata:/var/lib/postgresql/data
+      # Runs once, on first start with an empty volume: creates the separate test database.
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  livoraa_pgdata:

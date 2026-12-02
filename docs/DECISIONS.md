@@ -1,0 +1,52 @@
+# Product and Technical Decisions
+
+## Confirmed product decisions
+- Product: LIVORAA OS. Tagline: One Platform. Every Property. Complete Control.
+- First pilot: Livoraa Stays; target operators initially running 1–50 properties.
+- One responsive PWA; no native mobile apps in V1.
+- Roles: Owner, Manager, Reception, Housekeeping.
+- Atomic inventory: one booking = one room or whole apartment/suite.
+- iCal in V1; direct two-way OTA APIs/channel manager later.
+- WhatsApp template engine with click-to-chat fallback if API approval/cost blocks launch.
+- UPI link/QR; no payment gateway in V1.
+- Food menu view-only; no ordering/payment.
+- Five fixed reports; no custom report builder.
+- English and Hindi; no offline mode.
+- Configurable GST invoices; no IRN, GSTR filing or ITC in V1.
+
+## Technical direction to validate
+- React + TypeScript PWA, FastAPI, PostgreSQL.
+- API-first architecture; background jobs for iCal and scheduled messages.
+- Every tenant-owned record has business/account ownership; property-scoped records have property ownership.
+- Database-level booking overlap protection is mandatory.
+
+## Finance safeguards
+- Distinguish booking value, cash received and OTA settlement.
+- Do not double-count advances and subsequent payments.
+- Transfers between business accounts are neither income nor expense.
+- Owner withdrawals are separate from operating expenses.
+- Refunds are manual ledger entries initially.
+
+## Hosting/cost
+- Initial operating-cost target: ₹0–₹499/month where feasible for a small pilot; not guaranteed.
+- Check current provider pricing, terms, data residency and backups before choosing production hosting.
+- Existing domain: `livoraastays.com`; proposed app hostname: `app.livoraastays.com`.
+- Do not configure DNS or deploy until owner approval.
+
+## Open decisions
+- Confirm GST rules/invoice format with CA.
+- Choose WhatsApp provider after Meta verification and template/cost review.
+- Confirm hosting/database/object-storage provider before production.
+- Define ID document retention and obtain privacy/legal review.
+
+## Milestone 0 technical decisions (2026-12-02, pending owner approval)
+- **Stack confirmed for development:** React + TypeScript (Vite) PWA, FastAPI, PostgreSQL. PostgreSQL chosen over MongoDB because date-range exclusion constraints give database-enforced booking overlap protection (PRD 8.1).
+- **Runtime versions:** Python 3.12 (installed; 3.13 not needed), Node.js 24 LTS, pnpm 12.19, PostgreSQL 17 (Docker `postgres:17-alpine`; major pinned, patch floats).
+- **Version pinning:** exact versions in `backend/requirements.lock` (from a verified install) and `frontend/pnpm-lock.yaml` + exact `package.json` versions. Upgrades are deliberate, reviewed changes.
+- **Python tooling:** standard `venv` + `pip` (no Poetry/uv installed; avoids adding global tools). Ruff (format + lint), mypy `--strict`, pytest.
+- **Frontend tooling:** kept the current official Vite template choices — TypeScript 7 and oxlint — plus Prettier and Vitest/Testing Library. Tailwind not added yet; decide with the design system in Milestone 1.
+- **Database access:** SQLAlchemy 2 + psycopg 3, Alembic migrations with a constraint naming convention. Every DB session runs in UTC (`timezone=UTC`).
+- **`btree_gist` extension:** required for the booking overlap exclusion constraint; will be enabled by migration in Milestone 3, not Milestone 0.
+- **Dev API routing:** the Vite dev server proxies `/api/*` to FastAPI, so the browser uses same-origin requests. Production topology is an open hosting decision.
+- **Health checks:** `/api/health` (liveness, no DB) and `/api/health/ready` (DB reachable, 503 otherwise). Responses contain no connection details.
+- **Developer scripts:** PowerShell (`scripts/*.ps1`) because the primary dev machine is Windows. Bash equivalents can be added if a Linux/macOS developer joins or CI needs them.
