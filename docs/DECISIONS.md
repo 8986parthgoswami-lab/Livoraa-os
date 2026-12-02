@@ -77,5 +77,7 @@
 - **Photos:** stored privately and served only after access checks; re-encoded on upload, which removes GPS location. 8 MB and 20 per property or unit. Local disk for development; production storage is still an open decision.
 - **New free dependencies:** `pillow` (images), `segno` (QR codes).
 
-### Needs owner confirmation
-- Managers may edit prices and the property's own details (address, caretaker, rules, photos). Names and tax are owner-only.
+### Owner decisions on Milestone 2 (2026-12-03)
+- **Approved:** managers may change prices and operational property details, only in their assigned properties. Every change is recorded in the activity log.
+- **Approved:** only owners create or deactivate properties and units, and replace QR codes. Names, unit type and tax rate also stay owner-only.
+- **Approved:** owner setup with a one-time password (`create-business --temporary-password`). Nothing is typed hidden. The password is printed once on the operator's own screen, stored only as a hash, and must be replaced at first sign-in before anything else works.

@@ -73,7 +73,7 @@
 **Next:** owner review. Milestone 2 has not been started.
 
 ## 2026-12-03 — Milestone 2: Properties and units
-**Commit:** Milestone 1 saved as `dcb4380`. Milestone 2 is not committed yet.
+**Commit:** Milestone 1 saved as `dcb4380`, Milestone 2 as `9d1d8c2`.
 
 **Built:** property details, logo and photos; unit type, capacity, price, tax rate, amenities, photos; five statuses with manual override; unique QR code per unit with printing and replacement; city renaming; properties grouped by city; property switcher; migration `0003`.
 
@@ -92,3 +92,12 @@
 **Limitations:** message templates are Milestone 7; the guest page behind QR codes is Milestone 8 (codes open a "coming soon" page); per-property QR not built; status is manual until check-in/out and tasks exist; production photo storage not chosen; photos are not resized into thumbnails; team name/email/phone still not editable on screen; QR codes must not be printed until the real web address is set.
 
 **Next:** owner review. Milestone 3 has not been started.
+
+## 2026-12-03 — Owner setup fix and manager approval
+**Problem:** owner setup failed twice with "Passwords do not match" because the password is typed hidden. The exact cause was not confirmed. Nothing was saved by those attempts.
+
+**Built:** `create-business --temporary-password` (see DECISIONS). Two tests: the temporary password must be replaced and then stops working; a mismatch saves nothing and prints no password.
+
+**Verified:** owner account exists; sign-in and password change recorded; two cities and three properties created by the owner, each with a log entry. Owner and manager permissions checked on the test database: 54 actions gave the expected result and each of 37 allowed changes added exactly one log entry.
+
+**Approved by owner:** manager price and operational edits (see DECISIONS).

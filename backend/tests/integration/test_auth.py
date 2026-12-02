@@ -12,6 +12,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app import cli
 from app.api import auth as auth_api
 from app.cli import create_business
 from app.core.security import sha256
@@ -429,3 +430,45 @@ def test_cli_creates_a_working_owner(db: Session, anon: TestClient) -> None:
     )
     assert _login(anon, email, NEW_PASSWORD) == 200
     assert anon.get("/api/properties").json() == []
+
+
+def _run_cli(
+    monkeypatch: pytest.MonkeyPatch, email: str, *args: str, passwords: tuple[str, ...] = ()
+) -> int:
+    answers = iter(["Sample Business", "Asha Sample", email])
+    typed = iter(passwords)
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    monkeypatch.setattr("getpass.getpass", lambda _: next(typed))
+    monkeypatch.setattr("sys.argv", ["app.cli", "create-business", *args])
+    return cli.main()
+
+
+def test_cli_temporary_password_must_be_replaced(
+    db: Session,
+    anon: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    email = f"{unique('temp')}@example.test"
+    assert _run_cli(monkeypatch, email, "--temporary-password") == 0
+    temp = capsys.readouterr().out.split("shown only once): ")[1].split()[0]
+    assert len(temp) >= 12
+    assert _login(anon, email, temp) == 200
+    assert anon.get("/api/auth/me").json()["must_change_password"] is True
+    assert anon.get("/api/properties").status_code == 403
+    body = {"current_password": temp, "new_password": NEW_PASSWORD}
+    assert anon.post("/api/auth/change-password", json=body).status_code == 204
+    assert anon.get("/api/properties").status_code == 200
+    assert _login(anon, email, temp) == 401
+    user = db.scalar(select(User).where(User.email == email))
+    assert user is not None and user.role == "owner" and temp not in user.password_hash
+
+
+def test_cli_mismatch_saves_nothing(
+    db: Session, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    email = f"{unique('typo')}@example.test"
+    assert _run_cli(monkeypatch, email, passwords=(NEW_PASSWORD, "something-else")) == 1
+    output = capsys.readouterr()
+    assert "Nothing was saved" in output.err and NEW_PASSWORD not in output.out + output.err
+    assert db.scalar(select(User).where(User.email == email)) is None

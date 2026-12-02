@@ -54,7 +54,8 @@ cd ..
 ```
 
 It asks for your business name, your name, email and a password of 12+ characters. The password stays
-hidden while you type. Add everyone else from the **Team** screen.
+hidden while you type. If typing it blind fails, add `--temporary-password` to the second command: it shows
+a one-time password that you replace at first sign-in. Add everyone else from the **Team** screen.
 
 ## 4. Run the app (two terminals)
 

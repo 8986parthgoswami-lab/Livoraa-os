@@ -1,6 +1,9 @@
 """Operator commands. There is no public sign-up: the first owner is created here.
 
-Usage (from backend/):  python -m app.cli create-business
+Usage (from backend/):  python -m app.cli create-business [--temporary-password]
+
+With --temporary-password nothing is typed hidden: a one-time password is shown, and it must be
+replaced at first sign-in.
 """
 
 import argparse
@@ -10,14 +13,25 @@ import sys
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_secret, normalize_email, password_problem
+from app.core.security import (
+    hash_secret,
+    new_temporary_password,
+    normalize_email,
+    password_problem,
+)
 from app.db.session import get_engine
 from app.models import Business, Role, User
 from app.services import audit
 
 
 def create_business(
-    db: Session, *, business_name: str, owner_name: str, email: str, password: str
+    db: Session,
+    *,
+    business_name: str,
+    owner_name: str,
+    email: str,
+    password: str,
+    must_change_password: bool = False,
 ) -> Business:
     business_name, owner_name = business_name.strip(), owner_name.strip()
     if not business_name or not owner_name:
@@ -37,7 +51,7 @@ def create_business(
         full_name=owner_name,
         email=email,
         password_hash=hash_secret(password),
-        must_change_password=False,
+        must_change_password=must_change_password,
     )
     db.add(owner)
     db.flush()
@@ -57,14 +71,19 @@ def create_business(
 def main() -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     parser.add_argument("command", choices=["create-business"])
-    parser.parse_args()
+    parser.add_argument("--temporary-password", action="store_true")
+    temporary = parser.parse_args().temporary_password
     business_name = input("Business name: ")
     owner_name = input("Owner full name: ")
     email = input("Owner email: ")
-    password = getpass.getpass("Owner password (12+ characters, hidden while typing): ")
-    if getpass.getpass("Repeat password: ") != password:
-        print("Passwords do not match.", file=sys.stderr)
-        return 1
+    if temporary:
+        password = new_temporary_password()
+    else:
+        password = getpass.getpass("Owner password (12+ characters, hidden while typing): ")
+        if getpass.getpass("Repeat password: ") != password:
+            print("Passwords do not match. Nothing was saved.", file=sys.stderr)
+            print("Tip: run again with --temporary-password.", file=sys.stderr)
+            return 1
     try:
         with Session(get_engine()) as db:
             create_business(
@@ -73,6 +92,7 @@ def main() -> int:
                 owner_name=owner_name,
                 email=email,
                 password=password,
+                must_change_password=temporary,
             )
     except ValueError as exc:
         print(exc, file=sys.stderr)
@@ -81,6 +101,9 @@ def main() -> int:
         print("That email is already in use.", file=sys.stderr)
         return 1
     print("Created. You can now sign in.")
+    if temporary:
+        print(f"Temporary password (shown only once): {password}")
+        print("You will choose your own password when you sign in.")
     return 0
 
 
