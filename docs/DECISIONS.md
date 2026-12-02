@@ -88,7 +88,7 @@
 - **Append-only** is enforced by the database trigger, and the API has no way to edit entries. The database owner account could still remove the trigger; a separate restricted account is proposed for Milestone 10.
 - **Request limits:** 256 KB for normal requests, 8 MB for photos. Security headers on every API response; private data is not cached.
 - **QR codes** count as ready to print only when the public address uses HTTPS.
-- **Headings** use Georgia (already on most devices; nothing downloaded). Olive text darkened for readability.
+- **Olive text** darkened for readability. A serif heading font was tried and removed: room "101" looked like "IOI".
 
 ### Needs owner decision
 - Inactive units are still visible to staff in the property, and managers can still edit them. Inactive properties are hidden from staff. Should inactive units be hidden too?

@@ -79,8 +79,6 @@ p {
 h1 {
   font-size: 2rem;
   line-height: 1.15;
-  font-family: Georgia, 'Noto Serif', 'Noto Serif Devanagari', serif;
-  font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--color-accent);
 }
@@ -489,6 +487,18 @@ a {
 .qr {
   width: min(220px, 100%);
   aspect-ratio: 1;
+}
+
+/* Long text wraps; the button or label beside it keeps its shape. */
+.row-static > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row-static > .button-quiet,
+.row-static > .pill {
+  flex: none;
+  white-space: nowrap;
 }
 
 .changes {
