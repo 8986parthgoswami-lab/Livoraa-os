@@ -7,7 +7,8 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Context
-from app.models import Property, PropertyAssignment, Role, Unit
+from app.core.permissions import Capability, capabilities_for
+from app.models import Photo, Property, PropertyAssignment, Role, Unit
 
 
 def visible_properties(ctx: Context) -> Select[Property]:
@@ -34,6 +35,24 @@ def get_property(
     return prop
 
 
+def visible_units(ctx: Context, property_id: uuid.UUID) -> Select[Unit]:
+    """Inactive units are for owners and managers only."""
+    stmt = select(Unit).where(Unit.property_id == property_id, Unit.business_id == ctx.business_id)
+    if Capability.UNIT_VIEW_INACTIVE not in capabilities_for(ctx.role):
+        stmt = stmt.where(Unit.is_active)
+    return stmt
+
+
+def visible_photos(ctx: Context, property_id: uuid.UUID) -> Select[Photo]:
+    """Photos of a hidden unit are hidden with it."""
+    units = visible_units(ctx, property_id).with_only_columns(Unit.id)
+    return select(Photo).where(
+        Photo.business_id == ctx.business_id,
+        Photo.property_id == property_id,
+        Photo.unit_id.is_(None) | Photo.unit_id.in_(units),
+    )
+
+
 def get_unit(
     db: Session,
     ctx: Context,
@@ -43,11 +62,7 @@ def get_unit(
     lock: bool = False,
 ) -> Unit:
     prop = get_property(db, ctx, property_id)
-    stmt = select(Unit).where(
-        Unit.id == unit_id,
-        Unit.property_id == prop.id,
-        Unit.business_id == ctx.business_id,
-    )
+    stmt = visible_units(ctx, prop.id).where(Unit.id == unit_id)
     unit = db.scalar(stmt.with_for_update() if lock else stmt)
     if unit is None:
         raise HTTPException(404, "Not found")

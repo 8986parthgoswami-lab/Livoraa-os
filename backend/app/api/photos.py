@@ -14,7 +14,7 @@ from app.api.schemas import PhotoOut
 from app.core.permissions import Capability
 from app.models import Photo
 from app.services.images import MAX_BYTES, BadImageError, clean_image
-from app.services.scope import get_property, get_unit
+from app.services.scope import get_property, get_unit, visible_photos
 from app.services.storage import get_storage
 
 router = APIRouter(prefix="/api/properties/{property_id}/photos", tags=["photos"])
@@ -43,11 +43,7 @@ def _get_photo(
     db: Session, ctx: Context, property_id: uuid.UUID, photo_id: uuid.UUID, *, lock: bool = False
 ) -> Photo:
     prop = get_property(db, ctx, property_id)
-    stmt = select(Photo).where(
-        Photo.id == photo_id,
-        Photo.property_id == prop.id,
-        Photo.business_id == ctx.business_id,
-    )
+    stmt = visible_photos(ctx, prop.id).where(Photo.id == photo_id)
     photo = db.scalar(stmt.with_for_update() if lock else stmt)
     if photo is None:
         raise HTTPException(404, "Not found")
@@ -65,13 +61,7 @@ def _discard(key: str) -> None:
 @router.get("", response_model=list[PhotoOut])
 def list_photos(property_id: uuid.UUID, ctx: Viewer, db: Db) -> list[Photo]:
     prop = get_property(db, ctx, property_id)
-    return list(
-        db.scalars(
-            select(Photo)
-            .where(Photo.business_id == ctx.business_id, Photo.property_id == prop.id)
-            .order_by(Photo.created_at, Photo.id)
-        )
-    )
+    return list(db.scalars(visible_photos(ctx, prop.id).order_by(Photo.created_at, Photo.id)))
 
 
 @router.post("", response_model=PhotoOut, status_code=201)

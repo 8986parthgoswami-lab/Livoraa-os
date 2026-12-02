@@ -350,3 +350,127 @@ def test_qr_over_plain_http_is_not_ready_to_print(
     get_settings.cache_clear()
     qr = sign_in(a.owner).get(f"/api/properties/{a.p1.id}/units/{a.unit1.id}/qr").json()
     assert qr["ready_to_print"] is False
+
+
+# --- Inactive units -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("role", [OW, M, R, H])
+def test_inactive_units_are_for_owners_and_managers(role: str, a: Tenant, sign_in: SignIn) -> None:
+    owner = sign_in(a.owner)
+    photo = _photo(a, owner)
+    prop = f"/api/properties/{a.p1.id}"
+    unit = f"{prop}/units/{a.unit1.id}"
+    c = sign_in(a.user(role))
+    for active in (True, False, True):
+        assert owner.patch(unit, json={"is_active": active}).status_code == 200
+        units, photos = c.get(f"{prop}/units"), c.get(f"{prop}/photos")
+        image = c.get(f"{prop}/photos/{photo}")
+        if role == H:
+            assert {units.status_code, photos.status_code, image.status_code} == {403}
+            continue
+        shown = active or role in (OW, M)
+        assert (str(a.unit1.id) in units.text) is shown
+        assert (photo in photos.text) is shown
+        assert image.status_code == (200 if shown else 404)
+        if not active and role in (OW, M):
+            assert c.patch(unit, json={"capacity": 5}).status_code == 200
+            assert c.put(f"{unit}/status", json={"status": "cleaning"}).status_code == 200
+            assert c.get(f"{unit}/qr").status_code == 200
+    if role == M:
+        assert c.patch(unit, json={"is_active": False}).status_code == 403
+
+
+def test_property_photos_stay_visible_to_staff(a: Tenant, sign_in: SignIn) -> None:
+    owner = sign_in(a.owner)
+    url = f"/api/properties/{a.p1.id}"
+    photo = owner.post(f"{url}/photos", content=jpeg()).json()["id"]
+    owner.patch(f"{url}/units/{a.unit1.id}", json={"is_active": False})
+    assert sign_in(a.reception).get(f"{url}/photos/{photo}").status_code == 200
+
+
+# --- Free text in the log -------------------------------------------------------------------
+
+
+def _last(owner: TestClient, action: str) -> dict[str, Any]:
+    rows = [r for r in owner.get("/api/audit").json() if r["action"] == action]
+    found: dict[str, Any] = rows[0]
+    return found
+
+
+def test_house_rules_and_notes_are_logged_with_who_and_when(a: Tenant, sign_in: SignIn) -> None:
+    owner, manager = sign_in(a.owner), sign_in(a.manager)
+    prop = f"/api/properties/{a.p1.id}"
+    status = f"{prop}/units/{a.unit1.id}/status"
+    for rules in ("Quiet after 10", "Quiet after 11\nNo smoking"):
+        manager.patch(prop, json={"house_rules": rules})
+    for note in ("Water leak", "Plumber at 5:30"):
+        manager.put(status, json={"status": "blocked", "note": note})
+    rules_entry = _last(owner, "property.updated")
+    note_entry = _last(owner, "unit.status_changed")
+    assert rules_entry["details"]["house_rules"] == [
+        "Quiet after 10",
+        "Quiet after 11\nNo smoking",
+    ]
+    assert note_entry["details"]["note"] == ["Water leak", "Plumber at 5:30"]
+    for entry in (rules_entry, note_entry):
+        assert entry["actor_name"] == "Test manager" and entry["created_at"]
+
+
+@pytest.mark.parametrize(
+    ("typed", "secret"),
+    [
+        ("Wi-Fi password: Mango#88", "Mango#88"),
+        ("WIFI - Mango#88", "Mango#88"),
+        ("Passcode Mango88", "Mango88"),
+        ("The gate code is 4471", "4471"),
+        ("4471 is the gate code", "4471"),
+        ("Locker PIN 4471", "4471"),
+        ("पासवर्ड Mango88", "Mango88"),
+        ("OTP 992817", "992817"),
+        ("Call +91 98765 43210", "98765"),
+        ("Aadhaar 1234-5678-9012", "5678"),
+        ("PAN ABCDE1234F", "ABCDE1234F"),
+        ("Passport M1234567", "M1234567"),
+        ("Mail guest@example.test", "guest@example.test"),
+    ],
+)
+def test_private_text_is_hidden_in_the_log(
+    typed: str, secret: str, a: Tenant, sign_in: SignIn, db: Session
+) -> None:
+    manager = sign_in(a.manager)
+    prop = f"/api/properties/{a.p1.id}"
+    text_ = f"Be kind\n{typed}"
+    status = f"{prop}/units/{a.unit1.id}/status"
+    assert manager.patch(prop, json={"house_rules": text_, "address": text_}).status_code == 200
+    assert manager.put(status, json={"status": "blocked", "note": typed}).status_code == 200
+    # Also as the old value.
+    manager.patch(prop, json={"house_rules": "Be kind", "address": "Be kind"})
+    manager.put(status, json={"status": "blocked"})
+    rows = db.scalars(
+        select(AuditLog).where(
+            AuditLog.business_id == a.business.id,
+            AuditLog.action.in_(["property.updated", "unit.status_changed"]),
+        )
+    ).all()
+    assert len(rows) == 4
+    logged = json.dumps(
+        [{k: v for k, v in r.details.items() if k != "property_id"} for r in rows],
+        ensure_ascii=False,
+    )
+    assert secret not in logged and "[hidden]" in logged and "Be kind" in logged
+
+
+def test_changing_only_a_hidden_part_is_still_logged(a: Tenant, sign_in: SignIn) -> None:
+    owner = sign_in(a.owner)
+    prop = f"/api/properties/{a.p1.id}"
+    for word in ("Mango88", "Papaya99"):
+        owner.patch(prop, json={"house_rules": f"Wi-Fi password: {word}"})
+    assert _last(owner, "property.updated")["details"]["house_rules"] == "changed"
+
+
+@pytest.mark.parametrize(
+    "value", ["Check-in 14:00 to 22:00", "Fine Rs 2500", "No pets. Max 4 guests", "Wi-Fi available"]
+)
+def test_ordinary_rules_are_readable(value: str) -> None:
+    assert audit.hide_private(value) == value

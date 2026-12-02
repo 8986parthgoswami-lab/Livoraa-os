@@ -31,7 +31,7 @@ from app.core.permissions import Capability, capabilities_for
 from app.core.security import new_qr_token
 from app.models import City, Property, Role, Unit
 from app.services import audit
-from app.services.scope import get_property, get_unit, visible_properties
+from app.services.scope import get_property, get_unit, visible_properties, visible_units
 from app.services.unit_status import set_status
 
 router = APIRouter(prefix="/api", tags=["properties"])
@@ -51,6 +51,8 @@ REQUIRED = PROPERTY_OWNER_FIELDS | {"kind", "amenities", "state"}
 # Recorded as "changed" only, because log entries can never be removed: personal contact
 # details, and check-in instructions, which often hold door codes or Wi-Fi passwords.
 LOG_WITHOUT_VALUE = {"caretaker_name", "caretaker_phone", "checkin_instructions"}
+# Old and new values are recorded with anything that looks private hidden.
+FREE_TEXT = {"address", "house_rules"}
 
 
 def _plain(value: object) -> object:
@@ -72,9 +74,12 @@ def _apply(obj: object, changes: dict[str, Any]) -> dict[str, Any]:
         before = getattr(obj, field)
         if before != value:
             setattr(obj, field, value)
-            diff[field] = (
-                "changed" if field in LOG_WITHOUT_VALUE else [_plain(before), _plain(value)]
-            )
+            if field in LOG_WITHOUT_VALUE:
+                diff[field] = "changed"
+            elif field in FREE_TEXT:
+                diff[field] = audit.text_change(before, value)
+            else:
+                diff[field] = [_plain(before), _plain(value)]
     return diff
 
 
@@ -191,13 +196,7 @@ def update_property(property_id: uuid.UUID, body: PropertyPatch, ctx: Editor, db
 @router.get("/properties/{property_id}/units", response_model=list[UnitOut])
 def list_units(property_id: uuid.UUID, ctx: Viewer, db: Db) -> list[Unit]:
     prop = get_property(db, ctx, property_id)
-    return list(
-        db.scalars(
-            select(Unit)
-            .where(Unit.business_id == ctx.business_id, Unit.property_id == prop.id)
-            .order_by(Unit.name)
-        )
-    )
+    return list(db.scalars(visible_units(ctx, prop.id).order_by(Unit.name)))
 
 
 @router.post("/properties/{property_id}/units", response_model=UnitOut, status_code=201)

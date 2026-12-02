@@ -4,7 +4,7 @@ Milestone 2 has manual override only. Check-in, checkout and task completion (Mi
 and 6) must call set_status with their own source, so every change is recorded the same way.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -26,11 +26,11 @@ def set_status(
     """The caller must hold a row lock on the unit."""
     if unit.status == status and unit.status_note == note:
         return
-    changed: dict[str, list[str | None]] = {}
+    changed: dict[str, Any] = {}
     if unit.status != status:
         changed["status"] = [unit.status, status.value]
     if unit.status_note != note:
-        changed["note"] = [unit.status_note, note]
+        changed["note"] = audit.text_change(unit.status_note, note)
     unit.status = status.value
     unit.status_note = note
     unit.status_changed_at = func.now()

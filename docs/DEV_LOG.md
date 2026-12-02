@@ -128,3 +128,12 @@
 **Real data:** read-only checks only. Local database still had 2 cities, 3 properties, 0 units, 0 photos, 1 user and 10 log entries.
 
 **Remaining:** owner manual checks; owner decisions in DECISIONS.md; production photo storage, hosting and database account; staff codes; owner two-factor sign-in; cities cannot be deleted; thumbnails. Milestone 3 has not been started.
+
+## 2026-12-03 — Inactive units and free text in the log
+**Built:** owner decisions on inactive units and log text (see DECISIONS). No migration.
+
+**Verified:** `check.ps1` with the test database: backend **207 passed**, frontend **36 passed**, 0 failed, 0 skipped; format, lint, types and build passed. 7 new rules broken on purpose, all caught. Edge at 360px: manager saw an inactive unit, reception did not.
+
+**Manual test check (read-only, local database):** none of the 12 steps is recorded. No test property, unit or manager, no new sign-in, and no log entry after number 10.
+
+**Limitation:** hiding private text uses patterns. It can miss unusual wording and guest names, and can hide harmless text such as a dress code.

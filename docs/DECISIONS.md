@@ -90,6 +90,6 @@
 - **QR codes** count as ready to print only when the public address uses HTTPS.
 - **Olive text** darkened for readability. A serif heading font was tried and removed: room "101" looked like "IOI".
 
-### Needs owner decision
-- Inactive units are still visible to staff in the property, and managers can still edit them. Inactive properties are hidden from staff. Should inactive units be hidden too?
-- Free-text fields (house rules, status notes) are stored in the log as typed, so staff should not put passwords there. Should they be hidden as well?
+### Owner decisions on hardening (2026-12-03)
+- **Inactive units** and their photos are hidden from reception and housekeeping. Owners, and managers of the property, keep access. Only owners can deactivate or activate.
+- **House rules and status notes** are logged with old and new values, who and when. Passwords, codes, phone, email and ID numbers are replaced with "[hidden]" by pattern matching (also in addresses). When only a hidden part changed, the log says "changed". Pattern matching cannot recognise everything, such as a guest's name, so the forms ask people not to type private details.

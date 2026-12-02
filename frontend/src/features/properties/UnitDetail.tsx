@@ -103,6 +103,9 @@ function StatusForm({ unit, path, onSaved }: { unit: Unit; path: string; onSaved
           ))}
         </select>
       </label>
+      <p className="muted">
+        Notes are kept in the activity log. Do not type passwords, ID numbers or guest details.
+      </p>
       <TextField label="Note (optional)" value={note} onChange={setNote} maxLength={200} />
       <ErrorNote text={error} />
       <button className="button" disabled={busy}>

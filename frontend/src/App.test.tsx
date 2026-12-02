@@ -15,8 +15,9 @@ const CAPABILITIES: Record<Role, string[]> = {
     'qr.view',
     'team.manage',
     'unit.status',
+    'unit.view_inactive',
   ],
-  manager: ['property.edit', 'property.view', 'qr.view', 'unit.status'],
+  manager: ['property.edit', 'property.view', 'qr.view', 'unit.status', 'unit.view_inactive'],
   reception: ['property.view'],
   housekeeping: [],
 }

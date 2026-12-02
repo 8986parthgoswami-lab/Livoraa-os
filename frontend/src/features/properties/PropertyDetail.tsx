@@ -306,6 +306,9 @@ function DetailsForm({
         maxLength={4000}
         long
       />
+      <p className="muted">
+        House rules are kept in the activity log. Do not type passwords or guest details here.
+      </p>
       <label className="field">
         Brand color
         <input
