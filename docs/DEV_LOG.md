@@ -101,3 +101,30 @@
 **Verified:** owner account exists; sign-in and password change recorded; two cities and three properties created by the owner, each with a log entry. Owner and manager permissions checked on the test database: 54 actions gave the expected result and each of 37 allowed changes added exactly one log entry.
 
 **Approved by owner:** manager price and operational edits (see DECISIONS).
+
+## 2026-12-03 — Milestone 2 audit and hardening
+**Commits:** `52301e8` setup fix; `a9e737f` activity values; the hardening and documentation commits follow them in `git log`.
+
+**Activity log:** shows who, role, when, which property/unit, old and new values. Secrets are blocked by field name as a last defence.
+
+**Confirmed problems fixed (each has a test):**
+- Very large requests were read before sign-in.
+- No security headers; private API responses could be cached.
+- Database errors could write personal data into the server log.
+- Invisible or text-reversing characters in names; `true` accepted as guest count; map links that hide their real site.
+- Saving a unit could undo a price someone else had just changed.
+- One tap deactivated a property, unit or person, or reset a password; now two taps.
+- Team name, phone and email could not be edited on screen.
+- Replacing a logo and deleting a unit photo were logged without enough detail.
+- API docs were open in staging; QR codes over plain HTTP were marked ready to print.
+- Olive text contrast 4.39:1, now 5.27:1.
+
+**Verified:** `check.ps1` with the test database: backend **183 passed**, frontend **36 passed**, 0 failed, 0 skipped; format, lint, types, build passed. Coverage 98% backend lines. All 22 business routes tested for all four roles, against another business, and against unassigned properties. 19 rules broken on purpose, all caught. Edge at 360px passed. `pip-audit`: no known vulnerabilities. Git history: no secrets found by pattern scan or local password search.
+
+**Intermittent failures seen and explained:** a test looked for "4471", which appeared inside a random ID (test fixed); the test QR scanner missed 1 of 60 valid codes (second scanner read 60 of 60).
+
+**Not run:** `pnpm audit` (would send project details to an outside service); real phones; Safari/Firefox; backup restore; load tests; outside penetration test.
+
+**Real data:** read-only checks only. Local database still had 2 cities, 3 properties, 0 units, 0 photos, 1 user and 10 log entries.
+
+**Remaining:** owner manual checks; owner decisions in DECISIONS.md; production photo storage, hosting and database account; staff codes; owner two-factor sign-in; cities cannot be deleted; thumbnails. Milestone 3 has not been started.

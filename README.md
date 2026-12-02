@@ -5,7 +5,8 @@
 Mobile-first, multi-tenant hospitality operating system for Indian hotels, homestays, serviced
 apartments, Airbnb operators and property managers. First pilot: Livoraa Stays.
 
-**Status:** Milestones 1–2 built: sign-in, roles, team, cities, properties, units, photos, QR codes, activity log.
+**Status:** Milestones 1–2 built and hardened (owner manual checks pending): sign-in, roles, team, cities,
+properties, units, photos, QR codes, activity log.
 Bookings, guests, finance and tasks are **not built yet**. See `docs/BUILD_PLAN.md` for the sequence.
 
 ## Repository layout

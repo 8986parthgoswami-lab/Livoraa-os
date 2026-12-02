@@ -75,7 +75,7 @@ Health endpoints:
 |---|---|
 | http://127.0.0.1:8000/api/health | Liveness — API process is up (200) |
 | http://127.0.0.1:8000/api/health/ready | Readiness — database reachable (200) or not (503) |
-| http://127.0.0.1:8000/api/docs | Interactive API docs (disabled when `APP_ENV=production`) |
+| http://127.0.0.1:8000/api/docs | Interactive API docs (only in development and test) |
 
 ## 5. Quality checks
 
@@ -115,6 +115,7 @@ docker compose down -v           # DESTRUCTIVE: deletes all local database data
 
 - **`py -3.12` not found** — install Python 3.12 from python.org (tick "py launcher").
 - **Scripts blocked** — always run them with `powershell -ExecutionPolicy Bypass -File ...` as shown.
+- **"Incorrect sign-in details" on a new setup** — the owner account may not exist yet; see section 3.
 - **Readiness returns 503** — database not running, wrong password in `backend\.env`, or wrong port.
 - **Git says "dubious ownership in repository at C:/"** — there is a stray `C:\.git` folder on this
   machine. The project now has its own repository, so commands run inside the project folder are not

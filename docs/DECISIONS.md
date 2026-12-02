@@ -81,3 +81,15 @@
 - **Approved:** managers may change prices and operational property details, only in their assigned properties. Every change is recorded in the activity log.
 - **Approved:** only owners create or deactivate properties and units, and replace QR codes. Names, unit type and tax rate also stay owner-only.
 - **Approved:** owner setup with a one-time password (`create-business --temporary-password`). Nothing is typed hidden. The password is printed once on the operator's own screen, stored only as a hash, and must be replaced at first sign-in before anything else works.
+
+## Milestone 2 hardening decisions (2026-12-03)
+- **Activity log values:** old and new values are stored, except caretaker name/phone, check-in instructions, and staff email/phone, which show "changed". Entries can never be deleted, and instructions often hold door codes. Address, map link and house rules are now stored with values. Entries made earlier keep what they recorded.
+- **Names in the log** are looked up when the log is read, only within the same business. A renamed unit shows its new name.
+- **Append-only** is enforced by the database trigger, and the API has no way to edit entries. The database owner account could still remove the trigger; a separate restricted account is proposed for Milestone 10.
+- **Request limits:** 256 KB for normal requests, 8 MB for photos. Security headers on every API response; private data is not cached.
+- **QR codes** count as ready to print only when the public address uses HTTPS.
+- **Headings** use Georgia (already on most devices; nothing downloaded). Olive text darkened for readability.
+
+### Needs owner decision
+- Inactive units are still visible to staff in the property, and managers can still edit them. Inactive properties are hidden from staff. Should inactive units be hidden too?
+- Free-text fields (house rules, status notes) are stored in the log as typed, so staff should not put passwords there. Should they be hidden as well?

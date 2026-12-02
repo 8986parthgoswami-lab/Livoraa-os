@@ -13,6 +13,8 @@ Business/tenant model, authentication, session lifecycle, Owner/Manager/Receptio
 ## 2 — Properties and units
 Property profile, caretaker, address, check-in/out, house rules, branding, atomic room/apartment/suite units, rates, capacity, amenities, photos, status and unique unguessable QR token.
 
+**Status:** built and hardened; owner manual checks pending. Message templates (PRD FR-P2) come in Milestone 7.
+
 ## 3 — Bookings and calendar
 Create/edit/cancel, source tracking, history, master calendar, date blocking, availability, database-enforced same-unit overlap protection, back-to-back stays, iCal import/export and conflict alerts.
 **Acceptance:** concurrent booking tests cannot create overlapping reservations.
