@@ -71,3 +71,24 @@
 - No CI, hosting, HTTPS, backups or independent security review.
 
 **Next:** owner review. Milestone 2 has not been started.
+
+## 2026-12-03 — Milestone 2: Properties and units
+**Commit:** Milestone 1 saved as `dcb4380`. Milestone 2 is not committed yet.
+
+**Built:** property details, logo and photos; unit type, capacity, price, tax rate, amenities, photos; five statuses with manual override; unique QR code per unit with printing and replacement; city renaming; properties grouped by city; property switcher; migration `0003`.
+
+**Verified (actual results):**
+- `scripts/check.ps1` with `TEST_DATABASE_URL` set: backend **141 passed**, 0 skipped; frontend **23 passed**; format, lint, type checks and build passed. Backend line coverage 97% on an earlier run.
+- Isolation: all four roles blocked from another business's units, statuses, QR codes and photos; staff blocked from unassigned properties; mixed-ID attempts blocked; database rejects mismatched photos.
+- Fault check: 15 access and safety rules broken one at a time; tests caught all 15.
+- Headless Edge at 360px, production build + real API + test database: owner, manager and reception flows passed; no sideways scrolling; controls at least 48px tall; QR code scanned from the screen; QR prints on one page.
+- Migration tested up/down/up and on a database already holding units.
+- Local `livoraa_os` database backed up, then upgraded to `0003`; row counts unchanged.
+
+**Bugs found and fixed:** migration order; repeated amenities changed order; `HTTPS://` map links would crash; letters in guest count cleared it; QR code printed three pages; the two-owners test depended on timing.
+
+**Sign-in report from owner:** "Incorrect sign-in details" because no owner account existed (0 users, 0 businesses). Frontend, backend and CLI use the same database. Owner was given the `create-business` command.
+
+**Limitations:** message templates are Milestone 7; the guest page behind QR codes is Milestone 8 (codes open a "coming soon" page); per-property QR not built; status is manual until check-in/out and tasks exist; production photo storage not chosen; photos are not resized into thumbnails; team name/email/phone still not editable on screen; QR codes must not be printed until the real web address is set.
+
+**Next:** owner review. Milestone 3 has not been started.

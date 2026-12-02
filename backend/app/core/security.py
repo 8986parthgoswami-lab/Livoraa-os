@@ -40,6 +40,11 @@ def sha256(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def new_qr_token() -> str:
+    """Unguessable (192 random bits) and unrelated to the unit's name or number."""
+    return secrets.token_urlsafe(24)
+
+
 def new_temporary_password() -> str:
     return secrets.token_urlsafe(12)
 

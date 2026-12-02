@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.auth import router as auth_router
 from app.api.deps import require_csrf_header
 from app.api.health import router as health_router
+from app.api.photos import router as photos_router
 from app.api.properties import router as properties_router
 from app.api.team import router as team_router
 from app.core.config import get_settings
@@ -51,7 +52,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(IntegrityError, _integrity_error)
     app.include_router(health_router)
-    for router in (auth_router, properties_router, team_router):
+    for router in (auth_router, properties_router, photos_router, team_router):
         app.include_router(router, dependencies=[Depends(require_csrf_header)])
     return app
 

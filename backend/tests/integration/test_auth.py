@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.api import auth as auth_api
 from app.cli import create_business
 from app.core.security import sha256
+from app.db.session import get_engine
 from app.models import AuditLog, AuthSession, Business, LoginOtp, User
 from tests.integration.conftest import (
     HEADERS,
@@ -277,7 +278,9 @@ def test_two_owners_removing_each_other_leaves_one(a: Tenant, sign_in: SignIn, d
         waiting = 0
         while waiting < 2 and time.monotonic() < deadline:
             time.sleep(0.05)
-            waiting = db.scalar(waiting_sql) or 0
+            # A fresh connection each time: one transaction keeps seeing its first snapshot.
+            with get_engine().connect() as probe:
+                waiting = probe.scalar(waiting_sql) or 0
         db.rollback()
         codes = sorted(f.result().status_code for f in futures)
     assert waiting == 2, "both requests must queue for the team lock"
@@ -382,13 +385,12 @@ def test_otp_not_available_to_owners_managers_or_strangers(
 
 def test_changes_are_audited_with_actor(a: Tenant, sign_in: SignIn) -> None:
     owner, manager = sign_in(a.owner), sign_in(a.manager)
-    name = unique("Renamed")
-    manager.patch(f"/api/properties/{a.p1.id}", json={"name": name})
+    manager.patch(f"/api/properties/{a.p1.id}", json={"accent_color": "#2F4A36"})
     owner.patch(f"/api/team/{a.reception.id}", json={"role": "housekeeping"})
     rows = owner.get("/api/audit").json()
     by_action = {r["action"]: r for r in rows}
     assert by_action["property.updated"]["actor_name"] == "Test manager"
-    assert by_action["property.updated"]["details"] == {"name": [a.p1.name, name]}
+    assert by_action["property.updated"]["details"] == {"accent_color": [None, "#2f4a36"]}
     assert by_action["team.member_updated"]["details"] == {"role": ["reception", "housekeeping"]}
     page = owner.get("/api/audit", params={"limit": 1}).json()
     older = owner.get("/api/audit", params={"limit": 1, "before_id": page[0]["id"]}).json()
@@ -396,7 +398,7 @@ def test_changes_are_audited_with_actor(a: Tenant, sign_in: SignIn) -> None:
 
 
 def test_refused_change_leaves_no_audit_entry(a: Tenant, sign_in: SignIn, db: Session) -> None:
-    sign_in(a.reception).patch(f"/api/properties/{a.p1.id}", json={"name": "No"})
+    sign_in(a.manager).patch(f"/api/properties/{a.p1.id}", json={"name": "No", "address": "No"})
     count = db.scalar(
         select(func.count())
         .select_from(AuditLog)

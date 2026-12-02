@@ -7,11 +7,13 @@ from app.models.entities import (
     City,
     LoginAttempt,
     LoginOtp,
+    Photo,
     Property,
     PropertyAssignment,
     Role,
     Unit,
     UnitKind,
+    UnitStatus,
     User,
 )
 
@@ -22,10 +24,12 @@ __all__ = [
     "City",
     "LoginAttempt",
     "LoginOtp",
+    "Photo",
     "Property",
     "PropertyAssignment",
     "Role",
     "Unit",
     "UnitKind",
+    "UnitStatus",
     "User",
 ]

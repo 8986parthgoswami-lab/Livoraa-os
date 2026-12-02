@@ -6,7 +6,7 @@ No secrets have defaults here: DATABASE_URL must be provided explicitly.
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, PostgresDsn, field_validator, model_validator
+from pydantic import Field, HttpUrl, PostgresDsn, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     # OTP delivery. "disabled" until an SMS/WhatsApp provider is approved. "console" prints codes
     # to the API log and is refused outside development/test.
     otp_sender: Literal["disabled", "console"] = "disabled"
+
+    # Private photo storage for development (gitignored). Production storage is not chosen yet.
+    upload_dir: str = "uploads"
+    # Address printed inside QR codes.
+    public_app_url: HttpUrl = HttpUrl("http://localhost:5173")
 
     @model_validator(mode="after")
     def _console_otp_is_local_only(self) -> Self:

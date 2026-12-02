@@ -7,7 +7,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Context
-from app.models import Property, PropertyAssignment, Role
+from app.models import Property, PropertyAssignment, Role, Unit
 
 
 def visible_properties(ctx: Context) -> Select[Property]:
@@ -32,3 +32,23 @@ def get_property(
     if prop is None:
         raise HTTPException(404, "Not found")
     return prop
+
+
+def get_unit(
+    db: Session,
+    ctx: Context,
+    property_id: uuid.UUID,
+    unit_id: uuid.UUID,
+    *,
+    lock: bool = False,
+) -> Unit:
+    prop = get_property(db, ctx, property_id)
+    stmt = select(Unit).where(
+        Unit.id == unit_id,
+        Unit.property_id == prop.id,
+        Unit.business_id == ctx.business_id,
+    )
+    unit = db.scalar(stmt.with_for_update() if lock else stmt)
+    if unit is None:
+        raise HTTPException(404, "Not found")
+    return unit

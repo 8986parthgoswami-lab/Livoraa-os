@@ -12,9 +12,11 @@ const CAPABILITIES: Record<Role, string[]> = {
     'property.create',
     'property.edit',
     'property.view',
+    'qr.view',
     'team.manage',
+    'unit.status',
   ],
-  manager: ['property.edit', 'property.view'],
+  manager: ['property.edit', 'property.view', 'qr.view', 'unit.status'],
   reception: ['property.view'],
   housekeeping: [],
 }
@@ -36,8 +38,31 @@ const PROPERTY = {
   city_id: 'c1',
   timezone: 'Asia/Kolkata',
   is_active: true,
+  address: '12 Test Road',
+  map_link: null,
+  caretaker_name: 'Test Caretaker',
+  caretaker_phone: null,
+  checkin_time: '14:00:00',
+  checkout_time: null,
+  checkin_instructions: null,
+  house_rules: null,
+  accent_color: null,
 }
-const UNIT = { id: 'u1', property_id: 'p1', name: '101', kind: 'room', is_active: true }
+const UNIT = {
+  id: 'u1',
+  property_id: 'p1',
+  name: '101',
+  kind: 'room',
+  is_active: true,
+  capacity: 2,
+  base_rate: '2500.00',
+  tax_rate: null,
+  amenities: ['AC'],
+  status: 'vacant_ready',
+  status_note: null,
+  status_changed_at: '2026-12-03T00:00:00Z',
+}
+const QR = { url: 'http://localhost:5173/q/tok', svg: '<svg/>', ready_to_print: false }
 
 interface Call {
   key: string
@@ -54,7 +79,7 @@ function mockApi(routes: Record<string, Reply | (() => Reply)>) {
     calls.push({
       key,
       headers: init.headers as Record<string, string>,
-      body: init.body ? JSON.parse(init.body as string) : undefined,
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body,
     })
     const route = routes[key]
     if (!route) return Promise.reject(new TypeError(`unexpected ${key}`))
@@ -70,10 +95,17 @@ const signedIn = (role: Role, more: Record<string, Reply | (() => Reply)> = {}) 
     'GET /api/properties': [200, [PROPERTY]],
     'GET /api/cities': [200, [CITY]],
     'GET /api/properties/p1/units': [200, [UNIT]],
+    'GET /api/properties/p1/photos': [200, []],
+    'GET /api/properties/p1/units/u1/qr': [200, QR],
     ...more,
   })
 
 afterEach(() => vi.unstubAllGlobals())
+
+async function openProperty() {
+  await userEvent.click(await screen.findByRole('button', { name: /Garden House/ }))
+  await screen.findByText('101')
+}
 
 describe('signing in', () => {
   it('shows the server message on failure, then signs in', async () => {
@@ -173,16 +205,101 @@ describe('each role sees only what it needs', () => {
     ['owner', true, true],
     ['manager', true, false],
     ['reception', false, false],
-  ])('%s property controls', async (role, canEdit, canAdmin) => {
-    signedIn(role)
+  ])('%s property and unit controls', async (role, canEdit, canAdmin) => {
+    const calls = signedIn(role)
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /Garden House/ }))
-    expect(await screen.findByText('101')).toBeInTheDocument()
+    await openProperty()
     const shown = (name: string) => screen.queryByRole('button', { name }) !== null
-    expect(shown('Save property')).toBe(canEdit)
-    expect(shown('Edit unit 101')).toBe(canEdit)
+    expect(screen.getByText('12 Test Road')).toBeInTheDocument()
+    expect(shown('Edit details')).toBe(canEdit)
     expect(shown('Add unit')).toBe(canAdmin)
-    expect(shown('Deactivate property')).toBe(canAdmin)
+    if (canEdit) {
+      await userEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+      expect(screen.queryByLabelText('Property name') !== null).toBe(canAdmin)
+      expect(shown('Deactivate property')).toBe(canAdmin)
+    }
+    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+    expect(await screen.findByRole('heading', { name: '101' })).toBeInTheDocument()
+    expect(shown('Save unit')).toBe(canEdit)
+    expect(shown('Save status')).toBe(canEdit)
+    expect(shown('Deactivate unit')).toBe(canAdmin)
+    expect(shown('Replace QR code')).toBe(canAdmin)
+    expect(screen.queryByLabelText('Tax rate (%)') !== null).toBe(canAdmin)
+    expect(screen.queryByLabelText('Unit name or number') !== null).toBe(canAdmin)
+    if (canEdit) expect(await screen.findByRole('img', { name: /QR code/ })).toBeInTheDocument()
+    else expect(calls.some((c) => c.key.endsWith('/qr'))).toBe(false)
+  })
+})
+
+describe('units', () => {
+  const openUnit = async () => {
+    await openProperty()
+    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+  }
+
+  it('a manager saves only what changed', async () => {
+    const calls = signedIn('manager', {
+      'PATCH /api/properties/p1/units/u1': [200, { ...UNIT, base_rate: '1800.00' }],
+    })
+    render(<App />)
+    await openUnit()
+    const rate = screen.getByLabelText('Price per night (₹)')
+    await userEvent.clear(rate)
+    await userEvent.type(rate, '1800')
+    await userEvent.type(screen.getByLabelText(/^Amenities/), ', Wi-Fi')
+    await userEvent.click(screen.getByRole('button', { name: 'Save unit' }))
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(calls.find((c) => c.key.startsWith('PATCH'))!.body).toEqual({
+      base_rate: '1800',
+      amenities: ['AC', 'Wi-Fi'],
+    })
+  })
+
+  it('changes status and shows a refusal from the server', async () => {
+    const calls = signedIn('manager', {
+      'PUT /api/properties/p1/units/u1/status': [403, { detail: 'Not allowed here' }],
+    })
+    render(<App />)
+    await openUnit()
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'blocked')
+    await userEvent.type(screen.getByLabelText('Note (optional)'), 'Leak')
+    await userEvent.click(screen.getByRole('button', { name: 'Save status' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not allowed here')
+    expect(calls.find((c) => c.key.startsWith('PUT'))!.body).toEqual({
+      status: 'blocked',
+      note: 'Leak',
+    })
+  })
+
+  it('warns that a localhost QR code must not be printed', async () => {
+    signedIn('owner')
+    render(<App />)
+    await openUnit()
+    expect(await screen.findByText(/Do not print this for guests yet/)).toBeInTheDocument()
+  })
+
+  it('replacing a QR code needs a second tap', async () => {
+    const calls = signedIn('owner', {
+      'POST /api/properties/p1/units/u1/qr/replace': [204, null],
+    })
+    render(<App />)
+    await openUnit()
+    const posts = () => calls.filter((c) => c.key.endsWith('/qr/replace')).length
+    await userEvent.click(screen.getByRole('button', { name: 'Replace QR code' }))
+    expect(posts()).toBe(0)
+    await userEvent.click(screen.getByRole('button', { name: /^Tap again/ }))
+    await waitFor(() => expect(posts()).toBe(1))
+  })
+
+  it('uploads a unit photo as raw bytes', async () => {
+    const calls = signedIn('manager', {
+      'POST /api/properties/p1/photos?unit_id=u1': [201, {}],
+    })
+    render(<App />)
+    await openUnit()
+    const file = new File(['x'], 'room.jpg', { type: 'image/jpeg' })
+    await userEvent.upload(screen.getByLabelText('Add a photo'), file)
+    await waitFor(() => expect(calls.some((c) => c.body === file)).toBe(true))
   })
 })
 
@@ -204,7 +321,12 @@ describe('owner tasks', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add unit' }))
     expect(await screen.findByText('Suite A')).toBeInTheDocument()
     const post = calls.find((c) => c.key === 'POST /api/properties/p1/units')!
-    expect(post.body).toEqual({ name: 'Suite A', kind: 'apartment_suite' })
+    expect(post.body).toEqual({
+      name: 'Suite A',
+      kind: 'apartment_suite',
+      capacity: null,
+      base_rate: null,
+    })
   })
 
   it('adds a team member and shows the temporary password once', async () => {
@@ -237,5 +359,29 @@ describe('owner tasks', () => {
     })
     await userEvent.click(screen.getByRole('button', { name: 'I have noted it' }))
     await waitFor(() => expect(screen.queryByText('temp-pass-xyz')).not.toBeInTheDocument())
+  })
+
+  it('groups properties by city and renames a city', async () => {
+    const calls = signedIn('owner', {
+      'GET /api/cities': [200, [CITY, { id: 'c2', name: 'Lakeside', state: 'Test State' }]],
+      'GET /api/properties': [
+        200,
+        [PROPERTY, { ...PROPERTY, id: 'p2', name: 'Lake House', city_id: 'c2' }],
+      ],
+      'PATCH /api/cities/c2': [200, {}],
+    })
+    render(<App />)
+    const lakeside = await screen.findByRole('region', { name: 'Lakeside' })
+    expect(within(lakeside).getByText('Lake House')).toBeInTheDocument()
+    expect(within(lakeside).queryByText('Garden House')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit city Lakeside' }))
+    await userEvent.type(screen.getByLabelText('City name'), ' North')
+    await userEvent.click(screen.getByRole('button', { name: 'Save city' }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === 'PATCH /api/cities/c2')?.body).toEqual({
+        name: 'Lakeside North',
+        state: 'Test State',
+      }),
+    )
   })
 })

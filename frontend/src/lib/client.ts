@@ -2,6 +2,7 @@
 
 export type Role = 'owner' | 'manager' | 'reception' | 'housekeeping'
 export type UnitKind = 'room' | 'apartment_suite'
+export type UnitStatus = 'vacant_ready' | 'occupied' | 'needs_cleaning' | 'cleaning' | 'blocked'
 
 export interface Me {
   id: string
@@ -24,6 +25,15 @@ export interface Property {
   city_id: string
   timezone: string
   is_active: boolean
+  address: string | null
+  map_link: string | null
+  caretaker_name: string | null
+  caretaker_phone: string | null
+  checkin_time: string | null
+  checkout_time: string | null
+  checkin_instructions: string | null
+  house_rules: string | null
+  accent_color: string | null
 }
 
 export interface Unit {
@@ -32,6 +42,25 @@ export interface Unit {
   name: string
   kind: UnitKind
   is_active: boolean
+  capacity: number | null
+  base_rate: string | null
+  tax_rate: string | null
+  amenities: string[]
+  status: UnitStatus
+  status_note: string | null
+  status_changed_at: string
+}
+
+export interface Photo {
+  id: string
+  unit_id: string | null
+  purpose: 'photo' | 'logo'
+}
+
+export interface Qr {
+  url: string
+  svg: string
+  ready_to_print: boolean
 }
 
 export interface Member {
@@ -66,6 +95,7 @@ export class ApiError extends Error {
 }
 
 const TIMEOUT_MS = 15000
+const UPLOAD_TIMEOUT_MS = 120000
 export const SIGNED_OUT = 'livoraa:signed-out'
 
 function messageFrom(body: unknown): string {
@@ -82,6 +112,27 @@ function messageFrom(body: unknown): string {
 }
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return send<T>(method, path, {
+    type: body === undefined ? undefined : 'application/json',
+    body: body === undefined ? undefined : JSON.stringify(body),
+    timeout: TIMEOUT_MS,
+  })
+}
+
+/** Send a picture as the raw request body. */
+export async function upload(path: string, file: File): Promise<void> {
+  await send('POST', path, {
+    type: 'application/octet-stream',
+    body: file,
+    timeout: UPLOAD_TIMEOUT_MS,
+  })
+}
+
+async function send<T>(
+  method: string,
+  path: string,
+  content: { type?: string; body?: BodyInit; timeout: number },
+): Promise<T> {
   let res: Response
   try {
     res = await fetch(`/api${path}`, {
@@ -90,10 +141,10 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
       headers: {
         Accept: 'application/json',
         'X-Livoraa-Request': '1',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(content.type ? { 'Content-Type': content.type } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: content.body,
+      signal: AbortSignal.timeout(content.timeout),
     })
   } catch {
     throw new ApiError(0, 'Cannot reach LIVORAA OS. Check your connection and try again.')

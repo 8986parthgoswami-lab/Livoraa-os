@@ -12,7 +12,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-HEAD = "0002"
+HEAD = "0003"
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 pytestmark = pytest.mark.integration
@@ -51,6 +51,38 @@ def test_models_match_migrations(test_database_url: str) -> None:
     cfg = _alembic_config(test_database_url)
     command.upgrade(cfg, "head")
     command.check(cfg)
+
+
+def test_existing_units_get_their_own_qr_token(test_database_url: str) -> None:
+    """Upgrading a database that already holds units must not lose or duplicate anything."""
+    cfg = _alembic_config(test_database_url)
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "0002")
+    engine = create_engine(test_database_url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "WITH b AS (INSERT INTO businesses (id, name) "
+                    "VALUES (gen_random_uuid(), 'B') RETURNING id), "
+                    "c AS (INSERT INTO cities (id, business_id, name, state) "
+                    "SELECT gen_random_uuid(), id, 'C', 'S' FROM b RETURNING id, business_id), "
+                    "p AS (INSERT INTO properties (id, business_id, city_id, name) "
+                    "SELECT gen_random_uuid(), business_id, id, 'P' FROM c "
+                    "RETURNING id, business_id) "
+                    "INSERT INTO units (id, business_id, property_id, name, kind) "
+                    "SELECT gen_random_uuid(), business_id, id, n, 'room' "
+                    "FROM p, (VALUES ('101'), ('102')) AS v(n)"
+                )
+            )
+        command.upgrade(cfg, "head")
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT name, status, qr_token FROM units")).all()
+    finally:
+        engine.dispose()
+    assert sorted(r.name for r in rows) == ["101", "102"]
+    assert {r.status for r in rows} == {"vacant_ready"}
+    assert len({r.qr_token for r in rows}) == 2 and all(len(r.qr_token) == 32 for r in rows)
 
 
 def test_readiness_ok_with_real_database(test_database_url: str) -> None:

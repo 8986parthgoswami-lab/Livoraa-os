@@ -62,7 +62,20 @@
 - **Audit log** is append-only through a database trigger. Contact details and secrets are not written to it.
 - **Styling:** continued with plain CSS design tokens; Tailwind not added.
 
+### Owner decisions on Milestone 1 (2026-12-03)
+- Only owners create or delete properties and units. Managers edit operational details of existing units in their assigned properties.
+- Staff passwords are acceptable for now; keep sign-in ready for phone codes later.
+- Owner two-factor sign-in (optional in PRD 8.2) is not built; proposed for Milestone 10.
+
+## Milestone 2 technical decisions (2026-12-03)
+- **Delete means deactivate.** Records stay so later bookings keep their history. Owner only.
+- **Owner-only fields:** property name, city, time zone, active; unit name, type, tax rate, active. Tax rate follows PRD section 4 (managers have no tax settings).
+- **Manager-editable:** other property details, photos, logo, unit capacity, price, amenities, status. PRD section 4 gives managers "properties/units/rates: edit within property".
+- **Money** is stored as exact decimals in rupees. "Not set" is different from zero.
+- **Status** changes go through one service so later events (check-in, checkout, task done) are recorded the same way. Only manual override exists today.
+- **QR token:** 192 random bits per unit, unrelated to its name or ID, shown only to owners and managers, never in lists or the log. Replacing it is owner only.
+- **Photos:** stored privately and served only after access checks; re-encoded on upload, which removes GPS location. 8 MB and 20 per property or unit. Local disk for development; production storage is still an open decision.
+- **New free dependencies:** `pillow` (images), `segno` (QR codes).
+
 ### Needs owner confirmation
-- **Managers** may edit assigned properties and units. Adding units, adding properties, and activating/deactivating are owner-only (PRD says "Edit within property").
-- **Staff sign-in:** phone or email + password until an SMS/WhatsApp provider is approved. The phone-code API is built and tested with a fake sender, but has no real delivery and no screen yet.
-- **Owner two-factor sign-in** (optional in PRD 8.2) is not built; proposed for Milestone 10.
+- Managers may edit prices and the property's own details (address, caretaker, rules, photos). Names and tax are owner-only.

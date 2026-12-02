@@ -161,14 +161,14 @@ def test_unassigned_property_is_invisible(role: str, a: Tenant, sign_in: SignIn)
 
 def test_manager_cannot_edit_unassigned_property(a: Tenant, sign_in: SignIn, db: Session) -> None:
     c = sign_in(a.manager)
-    assert c.patch(f"/api/properties/{a.p2.id}", json={"name": "No"}).status_code == 404
+    assert c.patch(f"/api/properties/{a.p2.id}", json={"address": "No"}).status_code == 404
     url = f"/api/properties/{a.p2.id}/units/{a.unit2.id}"
-    assert c.patch(url, json={"name": "No"}).status_code == 404
+    assert c.patch(url, json={"capacity": 9}).status_code == 404
     # Unit of an unassigned property through an assigned property's path.
     url = f"/api/properties/{a.p1.id}/units/{a.unit2.id}"
-    assert c.patch(url, json={"name": "No"}).status_code == 404
+    assert c.patch(url, json={"capacity": 9}).status_code == 404
     db.expire_all()
-    assert db.get_one(Unit, a.unit2.id).name == "101"
+    assert db.get_one(Unit, a.unit2.id).capacity is None
 
 
 def test_manager_cannot_see_or_use_cities_outside_scope(a: Tenant, sign_in: SignIn) -> None:
@@ -176,7 +176,7 @@ def test_manager_cannot_see_or_use_cities_outside_scope(a: Tenant, sign_in: Sign
     c = sign_in(a.manager)
     assert ids(c.get("/api/cities")) == {str(a.city.id)}
     res = c.patch(f"/api/properties/{a.p1.id}", json={"city_id": other.json()["id"]})
-    assert res.status_code == 422
+    assert res.status_code == 403
 
 
 def test_assignment_changes_apply_to_existing_sessions(a: Tenant, sign_in: SignIn) -> None:
@@ -214,7 +214,10 @@ def _matrix(a: Tenant) -> list[tuple[str, str, Any, set[str], int]]:
             201,
         ),
         ("GET", p, None, set(VIEWERS), 200),
-        ("PATCH", p, {"name": unique("P")}, {"owner", "manager"}, 200),
+        ("PATCH", p, {"name": unique("P")}, {"owner"}, 200),
+        ("PATCH", p, {"city_id": str(a.city.id)}, {"owner"}, 200),
+        ("PATCH", p, {"timezone": "Asia/Kolkata"}, {"owner"}, 200),
+        ("PATCH", p, {"address": unique("Road")}, {"owner", "manager"}, 200),
         ("PATCH", p, {"is_active": True}, {"owner"}, 200),
         ("GET", f"{p}/units", None, set(VIEWERS), 200),
         ("POST", f"{p}/units", {"name": unique("U"), "kind": "room"}, {"owner"}, 201),
@@ -222,9 +225,20 @@ def _matrix(a: Tenant) -> list[tuple[str, str, Any, set[str], int]]:
             "PATCH",
             f"{p}/units/{a.unit1.id}",
             {"name": unique("U")},
+            {"owner"},
+            200,
+        ),
+        ("PATCH", f"{p}/units/{a.unit1.id}", {"capacity": 2}, {"owner", "manager"}, 200),
+        (
+            "PUT",
+            f"{p}/units/{a.unit1.id}/status",
+            {"status": "cleaning"},
             {"owner", "manager"},
             200,
         ),
+        ("GET", f"{p}/units/{a.unit1.id}/qr", None, {"owner", "manager"}, 200),
+        ("POST", f"{p}/units/{a.unit1.id}/qr/replace", None, {"owner"}, 204),
+        ("GET", f"{p}/photos", None, set(VIEWERS), 200),
         ("PATCH", f"{p}/units/{a.unit1.id}", {"is_active": True}, {"owner"}, 200),
         ("GET", "/api/team", None, {"owner"}, 200),
         (
@@ -269,9 +283,9 @@ def test_every_business_route_requires_sign_in(app: FastAPI, anon: TestClient) -
             continue
         for method in methods:
             url = path
-            for name in ("property_id", "unit_id", "user_id"):
+            for name in ("property_id", "unit_id", "user_id", "city_id", "photo_id"):
                 url = url.replace("{" + name + "}", str(uuid.uuid4()))
             res = anon.request(method.upper(), url)
             assert res.status_code == 401, (method, path, res.status_code)
             checked += 1
-    assert checked >= 15
+    assert checked >= 22

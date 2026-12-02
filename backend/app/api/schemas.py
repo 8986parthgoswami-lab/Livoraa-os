@@ -1,20 +1,46 @@
 """Typed request/response models. Unknown request fields are rejected."""
 
 import uuid
-from datetime import datetime
-from typing import Annotated, Any
+from datetime import datetime, time
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core.security import normalize_email, normalize_phone
-from app.models import Role, UnitKind
+from app.models import Role, UnitKind, UnitStatus
 
 
 def _tz(value: str) -> str:
     if value not in available_timezones():
         raise ValueError("Unknown time zone")
     return value
+
+
+def _https(value: str) -> str:
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        parts = None
+    if parts is None or not value.startswith("https://") or not parts.hostname:
+        raise ValueError("Enter a full link starting with https://")
+    return value
+
+
+def _amenities(values: list[str]) -> list[str]:
+    """Drop repeats (ignoring capitals) and keep the given order."""
+    unique: dict[str, str] = {}
+    for value in values:
+        unique.setdefault(value.lower(), value)
+    return list(unique.values())
+
+
+def _local_time(value: time) -> time:
+    if value.tzinfo is not None:
+        raise ValueError("Use a local time without a time zone")
+    return value.replace(second=0, microsecond=0)
 
 
 # PostgreSQL text cannot hold NUL or other control characters usefully; reject them.
@@ -27,6 +53,32 @@ ShortName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=_PRINTABLE),
 ]
+LongText = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=4000,
+        pattern=r"^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+$",
+    ),
+]
+MapLink = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=1000, pattern=r"^[^\x00-\x20\x7f]+$"),
+    AfterValidator(_https),
+]
+Color = Annotated[str, StringConstraints(to_lower=True, pattern=r"^#[0-9a-fA-F]{6}$")]
+LocalTime = Annotated[time, AfterValidator(_local_time)]
+Note = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=_PRINTABLE)
+]
+Amenity = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=_PRINTABLE)
+]
+Amenities = Annotated[list[Amenity], Field(max_length=40), AfterValidator(_amenities)]
+Capacity = Annotated[int, Field(ge=1, le=100)]
+Rate = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+TaxRate = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
 Email = Annotated[str, StringConstraints(pattern=_PRINTABLE), AfterValidator(normalize_email)]
 Phone = Annotated[str, AfterValidator(normalize_phone)]
 Timezone = Annotated[str, AfterValidator(_tz)]
@@ -73,6 +125,11 @@ class CityIn(In):
     state: ShortName
 
 
+class CityPatch(In):
+    name: ShortName | None = None
+    state: ShortName | None = None
+
+
 class CityOut(Out):
     id: uuid.UUID
     name: str
@@ -90,6 +147,15 @@ class PropertyPatch(In):
     city_id: uuid.UUID | None = None
     timezone: Timezone | None = None
     is_active: bool | None = None
+    address: LongText | None = None
+    map_link: MapLink | None = None
+    caretaker_name: Name | None = None
+    caretaker_phone: Phone | None = None
+    checkin_time: LocalTime | None = None
+    checkout_time: LocalTime | None = None
+    checkin_instructions: LongText | None = None
+    house_rules: LongText | None = None
+    accent_color: Color | None = None
 
 
 class PropertyOut(Out):
@@ -98,17 +164,39 @@ class PropertyOut(Out):
     city_id: uuid.UUID
     timezone: str
     is_active: bool
+    address: str | None
+    map_link: str | None
+    caretaker_name: str | None
+    caretaker_phone: str | None
+    checkin_time: time | None
+    checkout_time: time | None
+    checkin_instructions: str | None
+    house_rules: str | None
+    accent_color: str | None
 
 
 class UnitIn(In):
     name: ShortName
     kind: UnitKind
+    capacity: Capacity | None = None
+    base_rate: Rate | None = None
+    tax_rate: TaxRate | None = None
+    amenities: Amenities = Field(default_factory=list)
 
 
 class UnitPatch(In):
     name: ShortName | None = None
     kind: UnitKind | None = None
     is_active: bool | None = None
+    capacity: Capacity | None = None
+    base_rate: Rate | None = None
+    tax_rate: TaxRate | None = None
+    amenities: Amenities | None = None
+
+
+class UnitStatusIn(In):
+    status: UnitStatus
+    note: Note | None = None
 
 
 class UnitOut(Out):
@@ -117,6 +205,26 @@ class UnitOut(Out):
     name: str
     kind: UnitKind
     is_active: bool
+    capacity: int | None
+    base_rate: Decimal | None
+    tax_rate: Decimal | None
+    amenities: list[str]
+    status: UnitStatus
+    status_note: str | None
+    status_changed_at: datetime
+
+
+class QrOut(BaseModel):
+    url: str
+    svg: str
+    # False while the address is this computer: a printed code would not work for guests.
+    ready_to_print: bool
+
+
+class PhotoOut(Out):
+    id: uuid.UUID
+    unit_id: uuid.UUID | None
+    purpose: Literal["photo", "logo"]
 
 
 class MemberIn(In):

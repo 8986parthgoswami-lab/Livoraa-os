@@ -16,6 +16,8 @@ dependencies = [
     "psycopg[binary]",
     "alembic",
     "argon2-cffi",
+    "pillow",
+    "segno",
 ]
 
 [project.optional-dependencies]
