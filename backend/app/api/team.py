@@ -12,7 +12,7 @@ from app.api.deps import Context, Db, require
 from app.api.schemas import AuditOut, MemberCreatedOut, MemberIn, MemberOut, MemberPatch
 from app.core.permissions import Capability
 from app.core.security import hash_secret, new_temporary_password
-from app.models import AuditLog, Business, Property, PropertyAssignment, Role, User
+from app.models import AuditLog, Business, City, Property, PropertyAssignment, Role, Unit, User
 from app.services import audit
 
 router = APIRouter(prefix="/api", tags=["team"])
@@ -242,7 +242,7 @@ def list_audit(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> list[AuditOut]:
     stmt = (
-        select(AuditLog, User.full_name)
+        select(AuditLog, User.full_name, User.role)
         .outerjoin(
             User,
             (User.id == AuditLog.actor_user_id) & (User.business_id == AuditLog.business_id),
@@ -253,15 +253,57 @@ def list_audit(
     )
     if before_id is not None:
         stmt = stmt.where(AuditLog.id < before_id)
-    return [
-        AuditOut(
-            id=log.id,
-            action=log.action,
-            entity_type=log.entity_type,
-            entity_id=log.entity_id,
-            actor_name=name,
-            details=log.details,
-            created_at=log.created_at,
-        )
-        for log, name in db.execute(stmt)
-    ]
+    rows = list(db.execute(stmt))
+    names, unit_property = _names(db, ctx)
+    return [_audit_out(log, name, role, names, unit_property) for log, name, role in rows]
+
+
+def _names(db: Session, ctx: Context) -> tuple[dict[str, str], dict[str, str]]:
+    """Current names of this business's records, and each unit's property."""
+    names: dict[str, str] = {}
+    for stmt in (
+        select(City.id, City.name).where(City.business_id == ctx.business_id),
+        select(Property.id, Property.name).where(Property.business_id == ctx.business_id),
+        select(User.id, User.full_name).where(User.business_id == ctx.business_id),
+    ):
+        names |= {str(id_): name for id_, name in db.execute(stmt)}
+    unit_property: dict[str, str] = {}
+    units = select(Unit.id, Unit.name, Unit.property_id).where(Unit.business_id == ctx.business_id)
+    for unit_id, name, property_id in db.execute(units):
+        names[str(unit_id)] = name
+        unit_property[str(unit_id)] = str(property_id)
+    return names, unit_property
+
+
+def _audit_out(
+    log: AuditLog,
+    actor_name: str | None,
+    actor_role: str | None,
+    names: dict[str, str],
+    unit_property: dict[str, str],
+) -> AuditOut:
+    """Add readable names: what was changed, and any record mentioned in the details."""
+    entity = str(log.entity_id)
+    if log.entity_type in ("unit", "photo"):
+        unit_id = entity if log.entity_type == "unit" else log.details.get("unit_id")
+        property_id = log.details.get("property_id") or unit_property.get(unit_id or "")
+        parts = [names.get(property_id or ""), names.get(unit_id or "")]
+        subject = " · ".join(p for p in parts if p) or None
+    else:
+        subject = names.get(entity)
+    mentioned: list[Any] = []
+    for value in log.details.values():
+        for item in value if isinstance(value, list) else [value]:
+            mentioned += item if isinstance(item, list) else [item]
+    return AuditOut(
+        id=log.id,
+        action=log.action,
+        entity_type=log.entity_type,
+        entity_id=log.entity_id,
+        actor_name=actor_name,
+        actor_role=actor_role,
+        subject=subject,
+        details=log.details,
+        names={m: names[m] for m in mentioned if isinstance(m, str) and m in names},
+        created_at=log.created_at,
+    )

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { api, type AuditEntry } from '../../lib/client'
+import { ROLE_LABEL } from '../../lib/client'
 import { useAction, useLoad } from '../../lib/hooks'
+import { changesIn } from './describe'
 
 const PAGE = 50
 
@@ -49,8 +51,34 @@ export function Activity() {
         {rows.map((r) => (
           <li key={r.id} className="item">
             <strong>{ACTION_LABEL[r.action] ?? r.action}</strong>
+            {r.subject && r.subject !== r.actor_name && <span className="block">{r.subject}</span>}
+            <ul className="changes">
+              {changesIn(r).map((c) => (
+                <li key={c.label}>
+                  <span className="muted">{c.label}: </span>
+                  {c.after === undefined ? (
+                    'changed (value not recorded)'
+                  ) : (
+                    <>
+                      {c.before !== undefined && (
+                        <>
+                          <del>
+                            <span className="visually-hidden">old </span>
+                            {c.before}
+                          </del>
+                          <span aria-hidden="true"> → </span>
+                          <span className="visually-hidden">new </span>
+                        </>
+                      )}
+                      <strong>{c.after}</strong>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
             <span className="muted block">
-              {r.actor_name ?? 'System'} · {formatTime(r.created_at)}
+              {r.actor_name ?? 'System'}
+              {r.actor_role && ` (${ROLE_LABEL[r.actor_role]})`} · {formatTime(r.created_at)}
             </span>
           </li>
         ))}

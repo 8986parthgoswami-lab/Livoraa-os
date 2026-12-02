@@ -266,5 +266,8 @@ class AuditOut(BaseModel):
     entity_type: str
     entity_id: uuid.UUID | None
     actor_name: str | None
+    actor_role: str | None
+    subject: str | None
     details: dict[str, Any]
+    names: dict[str, str]
     created_at: datetime

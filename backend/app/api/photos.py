@@ -171,7 +171,11 @@ def delete_photo(property_id: uuid.UUID, photo_id: uuid.UUID, ctx: Editor, db: D
         "photo.deleted",
         "photo",
         photo_id,
-        {"property_id": str(property_id), "purpose": photo.purpose},
+        {
+            "property_id": str(property_id),
+            "unit_id": str(photo.unit_id) if photo.unit_id else None,
+            "purpose": photo.purpose,
+        },
     )
     db.commit()
     _discard(key)

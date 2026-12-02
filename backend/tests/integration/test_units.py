@@ -107,7 +107,73 @@ def test_caretaker_contact_stays_out_of_the_log(a: Tenant, sign_in: SignIn) -> N
     c.patch(f"/api/properties/{a.p1.id}", json=DETAILS)
     log = c.get("/api/audit").text
     assert "caretaker_phone" in log
-    assert "9876500000" not in log and "Test Caretaker" not in log and "Test Road" not in log
+    assert "9876500000" not in log and "Test Caretaker" not in log
+    assert "Ring the bell" not in log, "check-in instructions can hold door codes"
+
+
+def _entries(c: TestClient, action: str) -> list[dict[str, Any]]:
+    return [r for r in c.get("/api/audit").json() if r["action"] == action]
+
+
+def test_log_shows_old_and_new_property_details(a: Tenant, sign_in: SignIn) -> None:
+    manager = sign_in(a.manager)
+    url = f"/api/properties/{a.p1.id}"
+    manager.patch(url, json={"address": "1 Old Road", "house_rules": "Quiet"})
+    manager.patch(url, json={"address": "2 New Road", "house_rules": None, "checkin_time": "14:00"})
+    entry = _entries(sign_in(a.owner), "property.updated")[0]
+    assert entry["details"] == {
+        "address": ["1 Old Road", "2 New Road"],
+        "house_rules": ["Quiet", None],
+        "checkin_time": [None, "14:00:00"],
+    }
+    assert (entry["actor_name"], entry["actor_role"]) == ("Test manager", "manager")
+    assert entry["subject"] == a.p1.name and entry["created_at"]
+
+
+def test_log_shows_old_and_new_unit_details(a: Tenant, sign_in: SignIn) -> None:
+    manager, owner = sign_in(a.manager), sign_in(a.owner)
+    manager.patch(unit_url(a), json={"base_rate": "1800", "capacity": 2, "amenities": ["AC"]})
+    manager.patch(unit_url(a), json={"base_rate": "2000", "capacity": 3, "amenities": ["TV", "AC"]})
+    entry = _entries(owner, "unit.updated")[0]
+    assert entry["details"] == {
+        "base_rate": ["1800.00", "2000"],
+        "capacity": [2, 3],
+        "amenities": [["AC"], ["TV", "AC"]],
+        "property_id": str(a.p1.id),
+    }
+    assert entry["subject"] == f"{a.p1.name} · {a.unit1.name}"
+    manager.put(f"{unit_url(a)}/status", json={"status": "blocked", "note": "Leak"})
+    manager.put(f"{unit_url(a)}/status", json={"status": "blocked", "note": "Fixed"})
+    second, first = (e["details"] for e in _entries(owner, "unit.status_changed"))
+    assert first["status"] == ["vacant_ready", "blocked"] and first["note"] == [None, "Leak"]
+    assert second["note"] == ["Leak", "Fixed"] and "status" not in second
+
+
+def test_log_names_come_only_from_own_business(
+    a: Tenant, b: Tenant, sign_in: SignIn, db: Session
+) -> None:
+    db.add(
+        AuditLog(
+            business_id=a.business.id,
+            action="unit.updated",
+            entity_type="unit",
+            entity_id=b.unit1.id,
+            details={"property_id": str(b.p1.id), "city_id": [str(a.city.id), str(b.city.id)]},
+        )
+    )
+    db.commit()
+    entry = _entries(sign_in(a.owner), "unit.updated")[0]
+    assert entry["subject"] is None
+    assert entry["names"] == {str(a.city.id): a.city.name}
+
+
+def test_log_names_the_unit_of_a_deleted_photo(a: Tenant, sign_in: SignIn) -> None:
+    manager = sign_in(a.manager)
+    url = photos_url(a)
+    photo = manager.post(url, params={"unit_id": str(a.unit1.id)}, content=picture()).json()
+    manager.delete(f"{url}/{photo['id']}")
+    entry = _entries(sign_in(a.owner), "photo.deleted")[0]
+    assert entry["subject"] == f"{a.p1.name} · {a.unit1.name}"
 
 
 def test_city_rename_is_owner_only_and_scoped(a: Tenant, b: Tenant, sign_in: SignIn) -> None:

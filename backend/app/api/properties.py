@@ -48,11 +48,9 @@ QrViewer = Annotated[Context, Depends(require(Capability.QR_VIEW))]
 PROPERTY_OWNER_FIELDS = {"name", "city_id", "timezone", "is_active"}
 UNIT_OWNER_FIELDS = {"name", "kind", "is_active", "tax_rate"}
 REQUIRED = PROPERTY_OWNER_FIELDS | {"kind", "amenities", "state"}
-# Recorded in the log as "changed" only: personal contact details, or long text.
-LOG_WITHOUT_VALUE = {"caretaker_name", "caretaker_phone", "address", "checkin_instructions"} | {
-    "house_rules",
-    "map_link",
-}
+# Recorded as "changed" only, because log entries can never be removed: personal contact
+# details, and check-in instructions, which often hold door codes or Wi-Fi passwords.
+LOG_WITHOUT_VALUE = {"caretaker_name", "caretaker_phone", "checkin_instructions"}
 
 
 def _plain(value: object) -> object:

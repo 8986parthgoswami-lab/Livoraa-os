@@ -78,11 +78,24 @@ export interface MemberCreated {
   temporary_password: string
 }
 
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: 'Owner',
+  manager: 'Manager',
+  reception: 'Reception',
+  housekeeping: 'Housekeeping',
+}
+
 export interface AuditEntry {
   id: number
   action: string
   entity_type: string
   actor_name: string | null
+  actor_role: Role | null
+  /** What was changed, for example "Garden House · 101". */
+  subject: string | null
+  details: Record<string, unknown>
+  /** Names for the record IDs that appear in details. */
+  names: Record<string, string>
   created_at: string
 }
 

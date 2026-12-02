@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  ROLE_LABEL,
   api,
   type Me,
   type Member,
@@ -8,13 +9,6 @@ import {
   type Role,
 } from '../../lib/client'
 import { useAction, useLoad } from '../../lib/hooks'
-
-const ROLE_LABEL: Record<Role, string> = {
-  owner: 'Owner',
-  manager: 'Manager',
-  reception: 'Reception',
-  housekeeping: 'Housekeeping',
-}
 
 interface Secret {
   name: string

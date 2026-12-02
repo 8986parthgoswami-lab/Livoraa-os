@@ -489,6 +489,22 @@ a {
   aspect-ratio: 1;
 }
 
+.changes {
+  list-style: none;
+  margin: var(--space-1) 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.changes:empty {
+  display: none;
+}
+
+.changes del {
+  color: var(--color-muted);
+}
+
 /* Print only the QR code, on one page. */
 @media print {
   body:has(.qr-sheet) {

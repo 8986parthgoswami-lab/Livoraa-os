@@ -26,7 +26,11 @@ def set_status(
     """The caller must hold a row lock on the unit."""
     if unit.status == status and unit.status_note == note:
         return
-    before = unit.status
+    changed: dict[str, list[str | None]] = {}
+    if unit.status != status:
+        changed["status"] = [unit.status, status.value]
+    if unit.status_note != note:
+        changed["note"] = [unit.status_note, note]
     unit.status = status.value
     unit.status_note = note
     unit.status_changed_at = func.now()
@@ -38,9 +42,5 @@ def set_status(
         entity_type="unit",
         entity_id=unit.id,
         ip=ctx.ip,
-        details={
-            "status": [before, status.value],
-            "source": source,
-            "property_id": str(unit.property_id),
-        },
+        details=changed | {"source": source, "property_id": str(unit.property_id)},
     )
