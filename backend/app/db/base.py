@@ -1,4 +1,4 @@
-"""Declarative base for ORM models. Models are added from Milestone 1 onwards."""
+"""Declarative base for ORM models (see app.models)."""
 
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase

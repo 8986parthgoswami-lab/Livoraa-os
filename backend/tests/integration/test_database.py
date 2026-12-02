@@ -12,6 +12,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+HEAD = "0002"
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 pytestmark = pytest.mark.integration
@@ -38,11 +39,18 @@ def _current_revision(url: str) -> str | None:
 def test_migrations_upgrade_and_downgrade(test_database_url: str) -> None:
     cfg = _alembic_config(test_database_url)
     command.upgrade(cfg, "head")
-    assert _current_revision(test_database_url) == "0001"
+    assert _current_revision(test_database_url) == HEAD
     command.downgrade(cfg, "base")
     assert _current_revision(test_database_url) is None
     command.upgrade(cfg, "head")
-    assert _current_revision(test_database_url) == "0001"
+    assert _current_revision(test_database_url) == HEAD
+
+
+def test_models_match_migrations(test_database_url: str) -> None:
+    """Fails if a model changed without a migration."""
+    cfg = _alembic_config(test_database_url)
+    command.upgrade(cfg, "head")
+    command.check(cfg)
 
 
 def test_readiness_ok_with_real_database(test_database_url: str) -> None:

@@ -3,9 +3,11 @@
 All timestamps are stored in UTC: every connection sets the session time zone to UTC.
 """
 
+from collections.abc import Iterator
 from functools import lru_cache
 
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 
@@ -31,3 +33,9 @@ def check_database() -> bool:
     except Exception:
         return False
     return True
+
+
+def get_db() -> Iterator[Session]:
+    """One session per request. Handlers commit explicitly; anything else rolls back."""
+    with Session(get_engine(), expire_on_commit=False) as db:
+        yield db

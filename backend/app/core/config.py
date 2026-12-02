@@ -4,9 +4,9 @@ No secrets have defaults here: DATABASE_URL must be provided explicitly.
 """
 
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, PostgresDsn, field_validator
+from pydantic import Field, PostgresDsn, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -19,6 +19,23 @@ class Settings(BaseSettings):
     db_connect_timeout: int = Field(default=3, ge=1, le=30)
     # Comma-separated list of allowed browser origins, e.g. "http://localhost:5173".
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    # Sessions end after this long without use, and after the absolute limit regardless of use.
+    session_idle_hours: int = Field(default=72, ge=1)
+    session_absolute_hours: int = Field(default=336, ge=1)
+    # OTP delivery. "disabled" until an SMS/WhatsApp provider is approved. "console" prints codes
+    # to the API log and is refused outside development/test.
+    otp_sender: Literal["disabled", "console"] = "disabled"
+
+    @model_validator(mode="after")
+    def _console_otp_is_local_only(self) -> Self:
+        if self.otp_sender == "console" and self.app_env not in ("development", "test"):
+            raise ValueError("OTP_SENDER=console is only allowed in development/test")
+        return self
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.app_env not in ("development", "test")
 
     @field_validator("cors_origins", mode="before")
     @classmethod

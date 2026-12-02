@@ -15,6 +15,13 @@ def test_non_postgres_url_rejected() -> None:
         Settings(database_url="sqlite:///x.db", _env_file=None)
 
 
+def test_console_otp_refused_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OTP_SENDER", "console")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
 def test_cors_origins_parsed_from_comma_string(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173, https://app.example.test")
     s = Settings(_env_file=None)

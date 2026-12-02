@@ -44,6 +44,18 @@ The database listens on `127.0.0.1:5432` only. On first start it also creates `l
 integration tests. If port 5432 is already in use, set `POSTGRES_PORT` in `.env` and update the port in
 `backend\.env` to match.
 
+### Create your owner login (first time only)
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.cli create-business
+cd ..
+```
+
+It asks for your business name, your name, email and a password of 12+ characters. The password stays
+hidden while you type. Add everyone else from the **Team** screen.
+
 ## 4. Run the app (two terminals)
 
 ```powershell
@@ -54,7 +66,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev-backend.ps1
 powershell -ExecutionPolicy Bypass -File scripts\dev-frontend.ps1
 ```
 
-Open http://127.0.0.1:5173 — the System status card should show **API: Healthy** and **Database: Healthy**.
+Open http://127.0.0.1:5173 — the sign-in screen should appear.
 
 Health endpoints:
 
@@ -75,7 +87,7 @@ $env:TEST_DATABASE_URL = 'postgresql+psycopg://livoraa:YOUR_LOCAL_PASSWORD@127.0
 powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 ```
 
-Without `TEST_DATABASE_URL`, the 3 integration tests show as **skipped**, not passed.
+Without `TEST_DATABASE_URL`, all database tests, including the isolation tests, show as **skipped**, not passed.
 
 ## 6. Migrations
 

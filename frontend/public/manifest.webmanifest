@@ -1,0 +1,9 @@
+{
+  "name": "LIVORAA OS",
+  "short_name": "LIVORAA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf7f0",
+  "theme_color": "#2f4a36",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

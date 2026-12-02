@@ -39,7 +39,7 @@
 - Confirm hosting/database/object-storage provider before production.
 - Define ID document retention and obtain privacy/legal review.
 
-## Milestone 0 technical decisions (2026-12-02, pending owner approval)
+## Milestone 0 technical decisions (2026-12-02, approved by owner 2026-12-03)
 - **Stack confirmed for development:** React + TypeScript (Vite) PWA, FastAPI, PostgreSQL. PostgreSQL chosen over MongoDB because date-range exclusion constraints give database-enforced booking overlap protection (PRD 8.1).
 - **Runtime versions:** Python 3.12 (installed; 3.13 not needed), Node.js 24 LTS, pnpm 12.19, PostgreSQL 17 (Docker `postgres:17-alpine`; major pinned, patch floats).
 - **Version pinning:** exact versions in `backend/requirements.lock` (from a verified install) and `frontend/pnpm-lock.yaml` + exact `package.json` versions. Upgrades are deliberate, reviewed changes.
@@ -50,3 +50,19 @@
 - **Dev API routing:** the Vite dev server proxies `/api/*` to FastAPI, so the browser uses same-origin requests. Production topology is an open hosting decision.
 - **Health checks:** `/api/health` (liveness, no DB) and `/api/health/ready` (DB reachable, 503 otherwise). Responses contain no connection details.
 - **Developer scripts:** PowerShell (`scripts/*.ps1`) because the primary dev machine is Windows. Bash equivalents can be added if a Linux/macOS developer joins or CI needs them.
+
+## Milestone 1 technical decisions (2026-12-03)
+- **Tenant isolation, two layers:** every query is filtered by the signed-in user's business, and composite foreign keys that include `business_id` make the database reject cross-business links. PostgreSQL row-level security is not used; reconsider in Milestone 10.
+- **Out-of-scope records return 404**, the same as records that do not exist. Missing role permission returns 403.
+- **One user belongs to one business.** Email and phone are unique across the whole system.
+- **No public sign-up.** The first owner is created with `python -m app.cli create-business`.
+- **Sessions:** random token in an HttpOnly, SameSite=Lax cookie (Secure outside development); only its hash is stored. Ends after 72 idle hours or 14 days (configurable). Role, contact or active-status changes and password resets end the user's sessions.
+- **CSRF:** changes require a custom request header as well as the SameSite cookie.
+- **Passwords:** Argon2id (new dependency `argon2-cffi`, free). Owners/managers 12+ characters, staff 8+.
+- **Audit log** is append-only through a database trigger. Contact details and secrets are not written to it.
+- **Styling:** continued with plain CSS design tokens; Tailwind not added.
+
+### Needs owner confirmation
+- **Managers** may edit assigned properties and units. Adding units, adding properties, and activating/deactivating are owner-only (PRD says "Edit within property").
+- **Staff sign-in:** phone or email + password until an SMS/WhatsApp provider is approved. The phone-code API is built and tested with a fake sender, but has no real delivery and no screen yet.
+- **Owner two-factor sign-in** (optional in PRD 8.2) is not built; proposed for Milestone 10.
