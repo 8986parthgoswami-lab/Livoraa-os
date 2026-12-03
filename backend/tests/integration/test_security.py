@@ -3,6 +3,8 @@
 import io
 import json
 import uuid
+from datetime import date, timedelta
+from itertools import count
 from typing import Any
 
 import pytest
@@ -14,8 +16,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.middleware import MAX_JSON_BYTES
-from app.models import AuditLog, Photo, Unit, User
-from app.services import audit
+from app.db.session import get_engine
+from app.models import AuditLog, CalendarEntry, IcalFeed, Photo, Unit, User
+from app.services import audit, ical
 from tests.integration.conftest import SignIn, Tenant, unique
 
 pytestmark = pytest.mark.integration
@@ -47,8 +50,81 @@ ACCESS: dict[tuple[str, str], set[str]] = {
     ("PATCH", "/api/team/{user_id}"): {OW},
     ("POST", "/api/team/{user_id}/reset-password"): {OW},
     ("GET", "/api/audit"): {OW},
+    ("GET", "/api/calendar"): {OW, M, R},
+    ("GET", "/api/availability"): {OW, M, R},
+    ("GET", "/api/bookings"): {OW, M, R},
+    ("GET", "/api/bookings/summary"): {OW, M, R},
+    ("POST", "/api/bookings"): {OW, M, R},
+    ("GET", "/api/bookings/{entry_id}"): {OW, M, R},
+    ("GET", "/api/bookings/{entry_id}/history"): {OW, M, R},
+    ("PATCH", "/api/bookings/{entry_id}"): {OW, M, R},
+    ("POST", "/api/bookings/{entry_id}/cancel"): {OW, M},
+    ("POST", "/api/bookings/{entry_id}/no-show"): {OW, M},
+    ("POST", "/api/blocks"): {OW, M},
+    ("PATCH", "/api/blocks/{entry_id}"): {OW, M},
+    ("POST", "/api/blocks/{entry_id}/remove"): {OW, M},
+    ("GET", "/api/conflicts"): {OW, M, R},
+    ("POST", "/api/conflicts/{entry_id}/dismiss"): {OW, M},
+    ("GET", U + "/ical"): {OW},
+    ("POST", U + "/ical/replace"): {OW},
+    ("POST", U + "/ical/feeds"): {OW},
+    ("POST", "/api/ical/feeds/{feed_id}/sync"): {OW},
+    ("POST", "/api/ical/feeds/{feed_id}/remove"): {OW},
 }
 OPEN = ("/api/health", "/api/auth/")
+
+
+DAYS = (date.today() + timedelta(days=n) for n in range(200, 10**6, 2))
+
+
+def _entry(t: Tenant, n: int, path: str) -> uuid.UUID:
+    """A fresh booking, block or flagged event, made directly in the database."""
+    prop, unit = (t.p1, t.unit1) if n == 1 else (t.p2, t.unit2)
+    start = next(DAYS)
+    if path.endswith("/no-show"):
+        start = date.today() - timedelta(days=(start - date.today()).days)
+    entry = CalendarEntry(
+        id=uuid.uuid4(),
+        business_id=t.business.id,
+        property_id=prop.id,
+        unit_id=unit.id,
+        start_date=start,
+        end_date=start + timedelta(days=1),
+    )
+    if "/blocks/" in path:
+        entry.kind, entry.reason = "block", "Test"
+    else:
+        entry.kind, entry.source, entry.guest_name = "booking", "direct", "Test Guest"
+        entry.guests_count, entry.number = 1, next(NUMBERS)
+        entry.alert = "dates_changed" if "/conflicts/" in path else None
+    with Session(get_engine(), expire_on_commit=False) as db:
+        db.add(entry)
+        db.commit()
+    return entry.id
+
+
+NUMBERS = count(500_000)
+
+
+def _feed(t: Tenant, n: int) -> uuid.UUID:
+    prop, unit = (t.p1, t.unit1) if n == 1 else (t.p2, t.unit2)
+    feed = IcalFeed(
+        id=uuid.uuid4(),
+        business_id=t.business.id,
+        property_id=prop.id,
+        unit_id=unit.id,
+        source="airbnb",
+        url=f"https://calendar.example.test/{uuid.uuid4()}",
+    )
+    with Session(get_engine(), expire_on_commit=False) as db:
+        db.add(feed)
+        db.commit()
+    return feed.id
+
+
+@pytest.fixture(autouse=True)
+def no_outside_calendars(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ical, "fetch", lambda _: "BEGIN:VCALENDAR\nEND:VCALENDAR\n")
 
 
 @pytest.fixture(autouse=True)
@@ -82,7 +158,22 @@ def _call(
         photo_id=photo,
         city_id=t.city.id,
         user_id=t.housekeeping.id,
+        entry_id=_entry(t, n, path) if "{entry_id}" in path else "",
+        feed_id=_feed(t, n) if "{feed_id}" in path else "",
     )
+    start = next(DAYS)
+    span = {"start": start.isoformat(), "end": (start + timedelta(days=1)).isoformat()}
+    dates = {
+        "property_id": str(prop.id),
+        "unit_id": str(unit.id),
+        "start_date": span["start"],
+        "end_date": span["end"],
+    }
+    queries = {
+        "/api/calendar": {"start": span["start"], "property_id": str(prop.id)},
+        "/api/availability": span | {"property_id": str(prop.id)},
+        "/api/bookings": {"property_id": str(prop.id)},
+    }
     bodies: dict[tuple[str, str], Any] = {
         ("POST", "/api/cities"): {"name": unique("C"), "state": "S"},
         ("PATCH", "/api/cities/{city_id}"): {"state": unique("S")},
@@ -97,12 +188,23 @@ def _call(
             "email": f"{unique('n')}@example.test",
         },
         ("PATCH", "/api/team/{user_id}"): {"full_name": "N"},
+        ("POST", "/api/bookings"): dates
+        | {"guest_name": "N", "guests_count": 1, "source": "direct"},
+        ("PATCH", "/api/bookings/{entry_id}"): {"guest_name": "N"},
+        ("POST", "/api/bookings/{entry_id}/cancel"): {},
+        ("POST", "/api/blocks"): dates | {"reason": "N"},
+        ("PATCH", "/api/blocks/{entry_id}"): {"reason": "N"},
+        ("POST", U + "/ical/feeds"): {
+            "source": "airbnb",
+            "url": f"https://calendar.example.test/{uuid.uuid4()}",
+        },
     }
     body = bodies.get((method, path))
     if (method, path) == ("POST", P + "/photos"):
         res = c.post(url, content=jpeg())
     else:
-        res = c.request(method, url, json=body)
+        params = queries.get(path) if method == "GET" else None
+        res = c.request(method, url, json=body, params=params)
     return res.status_code, res.text
 
 
@@ -128,7 +230,14 @@ def test_every_role_on_every_route(role: str, a: Tenant, sign_in: SignIn) -> Non
             assert status == 403, (role, method, path, status, body)
 
 
-SCOPED = [k for k in ACCESS if "{property_id}" in k[1]]
+# Routes that name a property in the path, the query or the request.
+NAMED_IN_REQUEST = {"/api/calendar", "/api/availability", "/api/bookings", "/api/blocks"}
+SCOPED = [
+    k
+    for k in ACCESS
+    if any(x in k[1] for x in ("{property_id}", "{entry_id}", "{feed_id}"))
+    or k[1] in NAMED_IN_REQUEST
+]
 
 
 @pytest.mark.parametrize("role", [OW, M, R, H])
@@ -138,7 +247,7 @@ def test_another_business_is_unreachable_on_every_route(
     other_photo = _photo(b, sign_in(b.owner))
     c = sign_in(a.user(role))
     token = b.unit1.qr_token
-    targets = [k for k in ACCESS if "{" in k[1]]
+    targets = [k for k in ACCESS if "{" in k[1] or k[1] in NAMED_IN_REQUEST]
     for method, path in targets:
         status, body = _call(c, method, path, b, other_photo)
         assert status == (404 if role in ACCESS[(method, path)] else 403), (method, path, status)

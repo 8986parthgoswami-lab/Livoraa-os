@@ -1,7 +1,7 @@
 """Typed request/response models. Unknown request fields are rejected."""
 
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -17,7 +17,7 @@ from pydantic import (
 )
 
 from app.core.security import normalize_email, normalize_phone
-from app.models import Role, UnitKind, UnitStatus
+from app.models import Alert, EntryKind, EntryStatus, Role, Source, UnitKind, UnitStatus
 
 
 def _tz(value: str) -> str:
@@ -111,6 +111,8 @@ TaxRate = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
 Email = Annotated[str, StringConstraints(pattern=_PRINTABLE), AfterValidator(normalize_email)]
 Phone = Annotated[str, AfterValidator(normalize_phone)]
 Timezone = Annotated[str, AfterValidator(_tz)]
+Guests = Annotated[int, BeforeValidator(_not_bool), Field(ge=1, le=100)]
+Day = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 1, 1))]
 Password = Annotated[str, Field(min_length=1, max_length=256)]
 
 
@@ -300,3 +302,133 @@ class AuditOut(BaseModel):
     details: dict[str, Any]
     names: dict[str, str]
     created_at: datetime
+
+
+class BookingIn(In):
+    property_id: uuid.UUID
+    unit_id: uuid.UUID
+    start_date: Day
+    end_date: Day
+    guest_name: Name
+    guest_phone: Phone | None = None
+    guests_count: Guests
+    source: Source
+    total_amount: Rate | None = None
+    notes: LongText | None = None
+    # Turns an event from an outside calendar into a booking, keeping its dates.
+    import_id: uuid.UUID | None = None
+
+
+class BookingPatch(In):
+    property_id: uuid.UUID | None = None
+    unit_id: uuid.UUID | None = None
+    start_date: Day | None = None
+    end_date: Day | None = None
+    guest_name: Name | None = None
+    guest_phone: Phone | None = None
+    guests_count: Guests | None = None
+    source: Source | None = None
+    total_amount: Rate | None = None
+    notes: LongText | None = None
+
+
+class ReasonIn(In):
+    reason: Note | None = None
+
+
+class BlockIn(In):
+    property_id: uuid.UUID
+    unit_id: uuid.UUID
+    start_date: Day
+    end_date: Day
+    reason: Note
+
+
+class BlockPatch(In):
+    start_date: Day | None = None
+    end_date: Day | None = None
+    reason: Note | None = None
+
+
+class EntryOut(Out):
+    id: uuid.UUID
+    property_id: uuid.UUID
+    unit_id: uuid.UUID
+    kind: EntryKind
+    status: EntryStatus
+    start_date: date
+    end_date: date
+    reference: str | None = None
+    guest_name: str | None
+    guest_phone: str | None
+    guests_count: int | None
+    source: Source | None
+    total_amount: Decimal | None
+    notes: str | None
+    reason: str | None
+    overlapping: bool
+    alert: Alert | None
+    alert_dismissed: bool
+
+
+class CalendarOut(BaseModel):
+    start: date
+    end: date
+    entries: list[EntryOut]
+
+
+class BookingsPage(BaseModel):
+    bookings: list[EntryOut]
+    more: bool
+
+
+class SummaryOut(BaseModel):
+    arrivals: list[EntryOut]
+    departures: list[EntryOut]
+    open_bookings: int
+
+
+class AvailableUnitOut(Out):
+    id: uuid.UUID
+    name: str
+    kind: UnitKind
+    capacity: int | None
+    base_rate: Decimal | None
+
+
+class HistoryOut(BaseModel):
+    id: int
+    action: str
+    actor_name: str | None
+    details: dict[str, Any]
+    created_at: datetime
+
+
+class AlertOut(BaseModel):
+    entry: EntryOut
+    clashes: list[EntryOut]
+    external_start: date | None
+    external_end: date | None
+
+
+class FeedIn(In):
+    source: Source
+    url: MapLink
+
+
+class FeedOut(BaseModel):
+    id: uuid.UUID
+    source: Source
+    # The link itself holds a secret key, so only its website is shown.
+    host: str
+    last_attempt_at: datetime | None
+    last_success_at: datetime | None
+    last_error: str | None
+
+
+class IcalOut(BaseModel):
+    export_url: str
+    # False while the address is this computer: other platforms cannot read it.
+    reachable: bool
+    sync_minutes: int
+    feeds: list[FeedOut]

@@ -19,6 +19,7 @@ os.environ["DATABASE_URL"] = UNREACHABLE_DB
 os.environ["DB_CONNECT_TIMEOUT"] = "1"
 os.environ["OTP_SENDER"] = "disabled"
 os.environ["SESSION_IDLE_HOURS"] = "72"
+os.environ["ICAL_SYNC_MINUTES"] = "0"
 os.environ["PUBLIC_APP_URL"] = "http://localhost:5173"
 
 

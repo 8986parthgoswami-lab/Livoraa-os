@@ -19,6 +19,13 @@ class Capability(StrEnum):
     UNIT_VIEW_INACTIVE = "unit.view_inactive"
     UNIT_STATUS = "unit.status"
     QR_VIEW = "qr.view"
+    BOOKING_VIEW = "booking.view"
+    # Create bookings, and edit the guest, guest count and notes.
+    BOOKING_CREATE = "booking.create"
+    # Price, dates, unit, source, cancelling, no-show, date blocks and conflicts.
+    BOOKING_MANAGE = "booking.manage"
+    # Links to outside calendars (PRD section 4: integrations are the owner's).
+    ICAL_MANAGE = "ical.manage"
     # Owner only: creating units, activating/deactivating, names, unit type, tax rate, new QR codes.
     PROPERTY_ADMIN = "property.admin"
 
@@ -33,9 +40,15 @@ _MATRIX: dict[Role, frozenset[Capability]] = {
             Capability.UNIT_VIEW_INACTIVE,
             Capability.UNIT_STATUS,
             Capability.QR_VIEW,
+            Capability.BOOKING_VIEW,
+            Capability.BOOKING_CREATE,
+            Capability.BOOKING_MANAGE,
         }
     ),
-    Role.RECEPTION: frozenset({Capability.PROPERTY_VIEW}),
+    # PRD: reception creates bookings with limited edits; price and cancelling need a manager.
+    Role.RECEPTION: frozenset(
+        {Capability.PROPERTY_VIEW, Capability.BOOKING_VIEW, Capability.BOOKING_CREATE}
+    ),
     # PRD 3.5: own tasks only (Milestone 6). "Nothing else."
     Role.HOUSEKEEPING: frozenset(),
 }

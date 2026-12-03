@@ -31,6 +31,7 @@ from app.core.permissions import Capability, capabilities_for
 from app.core.security import new_qr_token
 from app.models import City, Property, Role, Unit
 from app.services import audit
+from app.services.bookings import upcoming_count
 from app.services.scope import get_property, get_unit, visible_properties, visible_units
 from app.services.unit_status import set_status
 
@@ -114,6 +115,13 @@ def _guard_owner_fields(ctx: Context, changes: dict[str, Any], owner_only: set[s
         raise HTTPException(403, "Only an owner can change this")
 
 
+def _require_no_upcoming(count: int, what: str) -> None:
+    """Staff would lose sight of these bookings while guests still expect to arrive."""
+    if count:
+        bookings = "1 booking that has" if count == 1 else f"{count} bookings that have"
+        raise HTTPException(409, f"This {what} has {bookings} not ended. Move or cancel first.")
+
+
 # --- Cities ---------------------------------------------------------------------------------
 
 
@@ -183,6 +191,8 @@ def update_property(property_id: uuid.UUID, body: PropertyPatch, ctx: Editor, db
     _guard_owner_fields(ctx, changes, PROPERTY_OWNER_FIELDS)
     if body.city_id is not None:
         _require_city(db, ctx, body.city_id)
+    if body.is_active is False and prop.is_active:
+        _require_no_upcoming(upcoming_count(db, prop), "property")
     diff = _apply(prop, changes)
     if diff:
         log_change(db, ctx, "property.updated", "property", prop.id, diff)
@@ -226,6 +236,9 @@ def update_unit(
     unit = get_unit(db, ctx, property_id, unit_id, lock=True)
     changes = body.model_dump(exclude_unset=True)
     _guard_owner_fields(ctx, changes, UNIT_OWNER_FIELDS)
+    if body.is_active is False and unit.is_active:
+        prop = get_property(db, ctx, property_id)
+        _require_no_upcoming(upcoming_count(db, prop, unit.id), "unit")
     diff = _apply(unit, changes)
     if diff:
         diff["property_id"] = str(unit.property_id)

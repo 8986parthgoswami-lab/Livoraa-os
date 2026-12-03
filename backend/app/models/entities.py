@@ -326,6 +326,7 @@ class AuditLog(Base):
             name="fk_audit_logs_actor_same_business",
         ),
         Index("ix_audit_logs_business", "business_id", "id"),
+        Index("ix_audit_logs_entity", "business_id", "entity_id", "id"),
     )
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id"))

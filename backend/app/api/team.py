@@ -284,7 +284,11 @@ def _audit_out(
 ) -> AuditOut:
     """Add readable names: what was changed, and any record mentioned in the details."""
     entity = str(log.entity_id)
-    if log.entity_type in ("unit", "photo"):
+    if log.entity_type in ("booking", "block", "import"):
+        parts = [names.get(str(log.details.get(k))) for k in ("property_id", "unit_id")]
+        parts.append(log.details.get("reference"))
+        subject = " · ".join(p for p in parts if p) or None
+    elif log.entity_type in ("unit", "photo"):
         unit_id = entity if log.entity_type == "unit" else log.details.get("unit_id")
         property_id = log.details.get("property_id") or unit_property.get(unit_id or "")
         parts = [names.get(property_id or ""), names.get(unit_id or "")]

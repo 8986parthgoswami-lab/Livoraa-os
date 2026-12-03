@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # Address printed inside QR codes.
     public_app_url: HttpUrl = HttpUrl("http://localhost:5173")
 
+    # Minutes between reads of outside calendars. 0 turns the background reader off.
+    ical_sync_minutes: int = Field(default=20, ge=0, le=1440)
+
     @model_validator(mode="after")
     def _console_otp_is_local_only(self) -> Self:
         if self.otp_sender == "console" and self.app_env not in ("development", "test"):

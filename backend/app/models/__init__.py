@@ -1,5 +1,15 @@
 """ORM models. Importing this package registers every table on Base.metadata."""
 
+from app.models.calendar import (
+    Alert,
+    BookingCounter,
+    CalendarEntry,
+    EntryKind,
+    EntryStatus,
+    IcalExport,
+    IcalFeed,
+    Source,
+)
 from app.models.entities import (
     AuditLog,
     AuthSession,
@@ -18,16 +28,24 @@ from app.models.entities import (
 )
 
 __all__ = [
+    "Alert",
     "AuditLog",
     "AuthSession",
+    "BookingCounter",
     "Business",
+    "CalendarEntry",
     "City",
+    "EntryKind",
+    "EntryStatus",
+    "IcalExport",
+    "IcalFeed",
     "LoginAttempt",
     "LoginOtp",
     "Photo",
     "Property",
     "PropertyAssignment",
     "Role",
+    "Source",
     "Unit",
     "UnitKind",
     "UnitStatus",
