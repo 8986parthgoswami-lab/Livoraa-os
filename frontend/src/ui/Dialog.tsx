@@ -8,15 +8,18 @@ import { Button, IconButton } from './Button'
  */
 export function Dialog({
   title,
+  subtitle,
   onClose,
   children,
   variant = 'dialog',
   locked = false,
 }: {
   title: string
+  subtitle?: string
   onClose: () => void
   children: ReactNode
-  variant?: 'dialog' | 'drawer' | 'alert'
+  /** `editor` is for long forms: only its `.editor-scroll` part scrolls, and it fills a phone. */
+  variant?: 'dialog' | 'drawer' | 'alert' | 'editor'
   /** Cannot be dismissed with Escape or the close button. */
   locked?: boolean
 }) {
@@ -52,7 +55,10 @@ export function Dialog({
     >
       <div className="dialog-body">
         <header className="dialog-head">
-          <h2 id={id}>{title}</h2>
+          <div>
+            <h2 id={id}>{title}</h2>
+            {subtitle && <p className="hint">{subtitle}</p>}
+          </div>
           {!locked && variant !== 'alert' && (
             <IconButton label="Close" icon={X} onClick={onClose} />
           )}

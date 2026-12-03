@@ -163,3 +163,16 @@
 **Not run:** real phones, Safari, Firefox, screen-reader software.
 
 **Next:** owner review. Milestone 3 has not been started.
+
+## 2026-12-03 — Property edit form (frontend only)
+**Built:** 680px window, at most 800px tall, with fixed header and buttons; six labelled sections; separate danger zone (owner only) whose confirmation warns about unsaved changes; full screen on phones, upright or sideways; Indian phone check for a changed caretaker phone. Same fields, labels and API calls. No backend change.
+
+**Phone rule:** 10-digit mobile starting 6–9 (optional 0 or +91), or a landline with +91. Screen check only: the API still accepts other countries' numbers. A number already saved is not re-checked unless changed.
+
+**Found and fixed:** on a phone, an error under a field could stay hidden behind the buttons.
+
+**Verified:** backend **207 passed**, frontend **64 passed** (14 new), 0 failed, 0 skipped; format, lint, types and build passed. Headless Edge, production build, real API, test database: 360 to 1920 px, 0 problems; form also measured at 1440x900, 1024x768, 768x800, 360x740 and 740x360.
+
+**Not run:** real phones (including the on-screen keyboard), Safari, Firefox, screen-reader software.
+
+**Next:** owner review. Milestone 3 has not been started.

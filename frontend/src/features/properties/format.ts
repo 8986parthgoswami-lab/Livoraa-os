@@ -31,6 +31,16 @@ export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's
 export const rupees = (amount: string) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(amount))
 
+/**
+ * What is wrong with an Indian phone number, or an empty string. Stays within what the API accepts:
+ * a mobile number with or without +91, or a landline with +91.
+ */
+export function indianPhoneProblem(text: string): string {
+  const digits = text.replace(/[\s\-()]/g, '')
+  if (digits === '' || /^(0?[6-9]\d{9}|\+91[2-9]\d{9})$/.test(digits)) return ''
+  return 'Enter a 10-digit Indian mobile number, or +91 and the area code for a landline.'
+}
+
 /** Only the fields that differ, with empty text sent as null, so saves never undo others' edits. */
 export function changedFields(
   before: Record<string, unknown>,

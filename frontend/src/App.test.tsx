@@ -434,6 +434,89 @@ describe('safe editing', () => {
     })
   })
 
+  describe('editing a property', () => {
+    const KEY = 'PATCH /api/properties/p1'
+    const open = async (role: Role, extra = {}) => {
+      const calls = signedIn(role, {
+        'GET /api/properties': [200, [{ ...PROPERTY, ...extra }]],
+        [KEY]: [200, PROPERTY],
+      })
+      render(<App />)
+      await openProperty()
+      await userEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+      return { saves: () => calls.filter((c) => c.key === KEY).map((c) => c.body) }
+    }
+    const save = () => userEvent.click(screen.getByRole('button', { name: 'Save details' }))
+
+    it('keeps every field, in labelled sections', async () => {
+      await open('owner')
+      const inside = (section: string, labels: string[]) => {
+        const group = within(screen.getByRole('group', { name: section }))
+        for (const label of labels) expect(group.getByLabelText(label)).toBeInTheDocument()
+      }
+      inside('Basic Information', ['Property name', 'Located in'])
+      inside('Location & Map', ['Address', 'Map link'])
+      inside('Caretaker', ['Caretaker name', 'Caretaker phone'])
+      inside('Stay Details', ['Check-in from', 'Check-out by'])
+      inside('Guest Instructions', ['Check-in instructions', 'House rules'])
+      inside('Branding', ['Brand color'])
+    })
+
+    it('a manager gets no owner fields and no danger zone', async () => {
+      await open('manager')
+      expect(screen.queryByRole('group', { name: 'Basic Information' })).toBeNull()
+      expect(screen.queryByText('Danger zone')).toBeNull()
+      expect(screen.getAllByRole('group')).toHaveLength(5)
+    })
+
+    it.each(['98765 43210', '098765-43210', '+91 98765 43210', '+91 (771) 222-3333'])(
+      'accepts the caretaker phone %s and sends only that, as typed',
+      async (phone) => {
+        const { saves } = await open('owner')
+        await userEvent.type(screen.getByLabelText('Caretaker phone'), phone)
+        await save()
+        await waitFor(() => expect(saves()).toEqual([{ caretaker_phone: phone }]))
+      },
+    )
+
+    it.each(['12345', '5876543210', '98765432101', '+91 12345 67890', '+1 202 555 0123', 'abc'])(
+      'refuses the caretaker phone %s and sends nothing',
+      async (phone) => {
+        const { saves } = await open('owner')
+        const field = screen.getByLabelText('Caretaker phone')
+        await userEvent.type(field, phone)
+        await save()
+        expect(screen.getByText(/10-digit Indian mobile/)).toBeInTheDocument()
+        expect(field).toHaveFocus()
+        expect(saves()).toEqual([])
+      },
+    )
+
+    it('an older saved number does not block other edits, and can be cleared', async () => {
+      const { saves } = await open('owner', { caretaker_phone: '+12025550123' })
+      await userEvent.type(screen.getByLabelText('Caretaker name'), ' Two')
+      await save()
+      await waitFor(() => expect(saves()).toEqual([{ caretaker_name: 'Test Caretaker Two' }]))
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit details' }))
+      await userEvent.clear(screen.getByLabelText('Caretaker phone'))
+      await save()
+      await waitFor(() => expect(saves().at(-1)).toEqual({ caretaker_phone: null }))
+    })
+
+    it('asks before deactivating, and warns about unsaved changes', async () => {
+      const { saves } = await open('owner')
+      await userEvent.type(screen.getByLabelText('House rules'), 'Quiet')
+      await userEvent.click(screen.getByRole('button', { name: 'Deactivate property' }))
+      expect(screen.getByText(/Unsaved changes here will be lost/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Keep as it is' }))
+      expect(screen.getByLabelText('House rules')).toHaveValue('Quiet')
+      expect(saves()).toEqual([])
+      await userEvent.click(screen.getByRole('button', { name: 'Deactivate property' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Deactivate' }))
+      await waitFor(() => expect(saves()).toEqual([{ is_active: false }]))
+    })
+  })
+
   it('asks twice before deactivating a unit', async () => {
     const key = 'PATCH /api/properties/p1/units/u1'
     const calls = signedIn('owner', { [key]: [200, { ...UNIT, is_active: false }] })

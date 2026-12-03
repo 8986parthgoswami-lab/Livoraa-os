@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 
 const PATTERN = { numeric: '[0-9]+', decimal: '[0-9]+([.][0-9]{1,2})?' }
@@ -30,12 +30,16 @@ function useValidation(formatHint?: string) {
   const [problem, setProblem] = useState('')
   return {
     problem,
+    setProblem,
     handlers: {
       onInvalid: (e: React.InvalidEvent<Control>) => {
         e.preventDefault()
         const el = e.currentTarget
         setProblem(problemWith(el, formatHint))
-        if (el.form?.querySelector(':is(input, textarea, select):invalid') === el) el.focus()
+        if (el.form?.querySelector(':is(input, textarea, select):invalid') !== el) return
+        el.focus()
+        // Leaves room for the message under the field. Absent in the test browser.
+        el.scrollIntoView?.({ block: 'center' })
       },
       onInput: () => setProblem(''),
     },
@@ -82,6 +86,7 @@ export function TextField({
   long = false,
   inputMode,
   hint,
+  check,
   ...rest
 }: {
   label: ReactNode
@@ -97,9 +102,14 @@ export function TextField({
   autoComplete?: string
   autoCapitalize?: string
   hint?: ReactNode
+  /** Returns what is wrong with the value, or an empty string. Blocks saving, like `required`. */
+  check?: (value: string) => string
 }) {
   const id = useId()
-  const { problem, handlers } = useValidation(inputMode && FORMAT_HINT[inputMode])
+  const input = useRef<HTMLInputElement>(null)
+  const wrong = check?.(value) ?? ''
+  useEffect(() => input.current?.setCustomValidity(wrong), [wrong])
+  const { problem, setProblem, handlers } = useValidation(inputMode && FORMAT_HINT[inputMode])
   const common = {
     ...rest,
     ...handlers,
@@ -115,7 +125,9 @@ export function TextField({
       ) : (
         <input
           {...common}
+          ref={input}
           type={type}
+          onBlur={() => wrong && setProblem(wrong)}
           inputMode={inputMode}
           pattern={inputMode && PATTERN[inputMode]}
           onChange={(e) => onChange(e.target.value)}
