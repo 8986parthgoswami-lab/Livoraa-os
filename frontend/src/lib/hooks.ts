@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, errorText } from './client'
+import { api, errorText, type Unit } from './client'
 
 /** Load a GET endpoint; `reload` fetches it again. Late replies for an old path are ignored. */
 export function useLoad<T>(path: string) {
@@ -19,6 +19,33 @@ export function useLoad<T>(path: string) {
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   const current = state.path === path ? state : { path }
+  return { data: current.data, error: current.error, reload }
+}
+
+/**
+ * Units of several properties at once. There is no single endpoint for this, so it asks once per
+ * property. One failure fails the whole, so totals are never quietly too low.
+ */
+export function useUnits(propertyIds: string[] | undefined) {
+  const key = propertyIds?.join(',')
+  const [state, setState] = useState<{ key?: string; data?: Unit[]; error?: string }>({})
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    if (key === undefined) return
+    let cancelled = false
+    const ids = key === '' ? [] : key.split(',')
+    Promise.all(ids.map((id) => api<Unit[]>('GET', `/properties/${id}/units`))).then(
+      (lists) => !cancelled && setState({ key, data: lists.flat() }),
+      (e: unknown) => !cancelled && setState({ key, error: errorText(e) }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [key, version])
+
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const current = state.key === key ? state : {}
   return { data: current.data, error: current.error, reload }
 }
 
