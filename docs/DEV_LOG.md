@@ -176,3 +176,14 @@
 **Not run:** real phones (including the on-screen keyboard), Safari, Firefox, screen-reader software.
 
 **Next:** owner review. Milestone 3 has not been started.
+
+## 2026-12-03 — Milestone 2 acceptance test (run by Claude on a copy)
+**Why a copy:** the owner reported the 12 steps done, but a read-only check found no test property, unit or manager in the real database. The owner then chose to have them run on a copy.
+
+**Result:** all 12 steps passed in headless Edge with the production build. Log shows the manager's price change 1200 → 1300. 11 direct API calls by the manager were refused (404 for an unassigned property, 403 for owner-only actions). The deactivated manager was signed out and could not sign in. Real records in the copy did not change. The real database was identical before and after (same checksum). The copy was deleted.
+
+**Script mistakes, not app faults:** the first run stopped at step 12 and its API checks were invalid (wrong button name and missing header). Both fixed; the full test was rerun on a fresh copy.
+
+**Not done:** the owner's own hands-on test. Files and photos were not copied. The owner confirmed today's changes to real properties and units are correct.
+
+**Next:** owner decision on Milestone 3, which has not been started.
