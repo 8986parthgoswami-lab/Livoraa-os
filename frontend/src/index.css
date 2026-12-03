@@ -217,12 +217,83 @@ main:focus {
   overflow-wrap: anywhere;
 }
 
-.context select {
-  border-color: #d9d8cf;
+.switcher {
+  margin-top: 8px;
 }
 
-.context .select {
-  margin-top: 8px;
+.switcher .menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid #d9d8cf;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-weight: 500;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.switcher .menu-trigger:is(:hover, [aria-expanded='true']) {
+  border-color: var(--accent-2);
+}
+
+.switcher .menu-trigger[aria-expanded='true'] {
+  box-shadow: 0 0 0 3px rgb(120 134 106 / 18%);
+}
+
+.switcher .menu-trigger > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.switcher .menu-trigger > svg {
+  flex: none;
+  color: var(--grey);
+}
+
+.switcher .menu-trigger > svg:first-child {
+  color: var(--accent);
+}
+
+.switcher .menu-panel {
+  left: 0;
+  top: calc(100% + 6px);
+  width: auto;
+  max-height: min(360px, 60dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+
+.switcher .menu-item {
+  justify-content: space-between;
+  padding: 8px 10px;
+  line-height: 1.35;
+}
+
+.switcher .menu-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.switcher .menu-item > svg {
+  flex: none;
+}
+
+.switcher .menu-item[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.menu-line {
+  height: 1px;
+  margin: 4px 10px;
+  background: var(--border);
 }
 
 .nav {
@@ -265,9 +336,19 @@ main:focus {
 }
 
 .nav-item[aria-current='page'] {
-  background: var(--surface);
-  color: var(--accent);
-  box-shadow: 0 0 0 1px var(--border);
+  background: #e1e8dc;
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
+.nav-item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 20px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
 }
 
 .app-collapsed .nav-item {
@@ -532,28 +613,55 @@ main:focus {
 }
 
 .kpi dt {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.kpi-figure {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: var(--text-2);
-  font-size: 13px;
 }
 
-.kpi dt svg {
+.kpi-icon {
   flex: none;
-  color: var(--accent-2);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .kpi-value {
-  font-size: 28px;
-  line-height: 1.15;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: 36px;
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
+/* No figure exists yet: quieter, so the real figures stand out. */
 .kpi-none {
+  background: #fcfbf8;
+}
+
+.kpi-none dt {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.kpi-none .kpi-value {
+  color: var(--grey);
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.kpi-none .kpi-icon {
+  background: none;
   color: var(--grey);
 }
 
@@ -763,6 +871,7 @@ main:focus {
 /* ---------- Occupancy ---------- */
 .bar {
   display: flex;
+  gap: 2px;
   height: 8px;
   overflow: hidden;
   border-radius: 99px;
@@ -771,7 +880,8 @@ main:focus {
 
 .legend {
   display: grid;
-  gap: 2px;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  gap: 2px 16px;
 }
 
 .legend a {
@@ -1425,6 +1535,25 @@ input[type='color'] {
 
 .empty-compact {
   padding: 16px 8px;
+}
+
+/* Beside the text instead of above it, where a tall empty card would waste space. */
+.empty-row .empty {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+  gap: 0 14px;
+  padding: 4px 0;
+  text-align: left;
+}
+
+.empty-row .empty-title:last-child {
+  grid-row: span 2;
+}
+
+.empty-row .empty-icon {
+  grid-row: span 2;
+  margin: 0;
 }
 
 .empty-icon {

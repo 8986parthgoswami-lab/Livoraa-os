@@ -154,3 +154,12 @@
 **Limitations:** units load with one request per property; photos have no thumbnails; activity filters cover loaded entries; unsaved form text is lost if the page is left.
 
 **Next:** owner review and the 12 manual steps. Milestone 3 has not been started.
+
+## 2026-12-03 — Interface polish (frontend only)
+**Built:** clearer active sidebar item (tint, forest bar, heavier icon and text); compact occupancy card and empty state; larger figures, with cards that have no data yet made quieter; property selector rebuilt as an in-app list with a tick, inactive label and arrow keys. No backend, database, permission or data change. Dropping the browser's own selector also drops its type-to-find.
+
+**Verified:** backend **207 passed**, frontend **50 passed** (1 new), 0 failed, 0 skipped; format, lint, types and build passed. Headless Edge, production build, real API, test database: 360, 390, 430, 768, 1024, 1440 and 1920 px, 0 problems. Selector also checked at 1440, 1024, 768 and 360 px.
+
+**Not run:** real phones, Safari, Firefox, screen-reader software.
+
+**Next:** owner review. Milestone 3 has not been started.

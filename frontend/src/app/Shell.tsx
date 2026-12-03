@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
+import {
+  Building2,
+  Check,
+  ChevronsUpDown,
+  LogOut,
+  Menu as MenuIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+} from 'lucide-react'
 import { ROLE_LABEL } from '../lib/client'
 import { propertyHref } from '../lib/router'
 import { Brand } from '../ui/Brand'
 import { IconButton } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { SelectField } from '../ui/Field'
 import { Avatar, Breadcrumbs, ErrorNote, type Crumb } from '../ui/Layout'
 import { Menu } from '../ui/Menu'
 import type { NavItem, Section } from './nav'
@@ -34,24 +42,65 @@ interface NavProps {
   section: Section
 }
 
-function Context({ propertyId }: { propertyId?: string }) {
+function Context({ propertyId, onPick }: { propertyId?: string; onPick?: () => void }) {
   const { me, properties } = useWorkspace()
   const list = properties ?? []
+  const current = list.find((p) => p.id === propertyId)
+  const shown = current?.name ?? 'All properties'
   return (
     <div className="context">
       <p className="hint">{me.business_name}</p>
       {list.length > 1 && (
-        <SelectField
-          hideLabel
-          label="Switch property"
-          value={list.some((p) => p.id === propertyId) ? propertyId! : ''}
-          onChange={(id) => {
-            window.location.hash = id ? propertyHref(id) : '#/properties'
-          }}
-          options={[['', 'All properties'], ...list.map((p) => [p.id, p.name] as const)]}
-        />
+        <Menu
+          className="switcher"
+          label={`Switch property: ${shown}`}
+          trigger={
+            <>
+              <Building2 size={16} aria-hidden="true" />
+              <span className="ellipsis">{shown}</span>
+              <ChevronsUpDown size={16} aria-hidden="true" />
+            </>
+          }
+        >
+          <Choice href="#/properties" current={!current} onPick={onPick} title="All properties" />
+          <span className="menu-line" />
+          {list.map((p) => (
+            <Choice
+              key={p.id}
+              href={propertyHref(p.id)}
+              current={p === current}
+              onPick={onPick}
+              title={p.name}
+              note={p.is_active ? undefined : 'Inactive'}
+            />
+          ))}
+        </Menu>
       )}
     </div>
+  )
+}
+
+function Choice({
+  href,
+  current,
+  title,
+  note,
+  onPick,
+}: {
+  href: string
+  current: boolean
+  title: string
+  note?: string
+  onPick?: () => void
+}) {
+  return (
+    <a className="menu-item" href={href} aria-current={current || undefined} onClick={onPick}>
+      <span>
+        {title}
+        {note && <span className="hint block">{note}</span>}
+      </span>
+      {current && <Check size={16} aria-hidden="true" />}
+    </a>
   )
 }
 
@@ -65,7 +114,7 @@ function Nav({ items, section, collapsed = false }: NavProps & { collapsed?: boo
       aria-label={collapsed ? label : undefined}
       aria-current={section === id ? 'page' : undefined}
     >
-      <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+      <Icon size={18} strokeWidth={section === id ? 2.25 : 1.75} aria-hidden="true" />
       {!collapsed && label}
     </a>
   )
@@ -150,7 +199,7 @@ export function Shell({
       </aside>
       {drawerPath === path && (
         <Dialog title="Menu" variant="drawer" onClose={() => setDrawerPath(null)}>
-          <Context propertyId={propertyId} />
+          <Context propertyId={propertyId} onPick={() => setDrawerPath(null)} />
           <div
             className="drawer-nav"
             onClick={(e) => {

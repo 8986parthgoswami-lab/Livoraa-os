@@ -108,12 +108,14 @@ function Kpi({
   note?: string
 }) {
   return (
-    <div className="card kpi">
-      <dt>
-        {label}
-        <Icon size={16} aria-hidden="true" />
-      </dt>
-      <dd className={`kpi-value ${value === undefined ? 'kpi-none' : ''}`}>{value ?? '—'}</dd>
+    <div className={`card kpi ${value === undefined ? 'kpi-none' : ''}`}>
+      <dt>{label}</dt>
+      <dd className="kpi-figure">
+        <span className="kpi-value">{value ?? '—'}</span>
+        <span className="kpi-icon">
+          <Icon size={18} aria-hidden="true" />
+        </span>
+      </dd>
       <dd className="hint">{note}</dd>
     </div>
   )
@@ -155,9 +157,11 @@ const percent = (part: number, whole: number) => Math.round((part / whole) * 100
 function Occupancy({ units }: { units: Unit[] }) {
   if (units.length === 0) {
     return (
-      <EmptyState icon={DoorOpen} title="No units yet" compact>
-        Occupancy appears once a property has units.
-      </EmptyState>
+      <div className="empty-row">
+        <EmptyState icon={DoorOpen} title="No units yet" compact>
+          Occupancy appears once a property has units.
+        </EmptyState>
+      </div>
     )
   }
   const rows = options(STATUS_LABEL).map(([status, label]) => ({
@@ -168,10 +172,15 @@ function Occupancy({ units }: { units: Unit[] }) {
   const occupied = units.filter((u) => u.status === 'occupied').length
   return (
     <>
-      <p>
-        <span className="kpi-value">{percent(occupied, units.length)}%</span>{' '}
-        <span className="secondary">occupied</span>
-      </p>
+      <div className="row">
+        <p>
+          <span className="kpi-value">{percent(occupied, units.length)}%</span>{' '}
+          <span className="secondary">occupied</span>
+        </p>
+        <span className="secondary num">
+          {occupied} of {count(units.length, 'active unit')}
+        </span>
+      </div>
       <div className="bar" aria-hidden="true">
         {rows
           .filter((r) => r.n > 0)
@@ -200,7 +209,11 @@ function Occupancy({ units }: { units: Unit[] }) {
 
 function ByProperty({ units, properties }: { units: Unit[]; properties: Property[] }) {
   if (properties.length === 0) {
-    return <EmptyState icon={Building2} title="No active properties" compact />
+    return (
+      <div className="empty-row">
+        <EmptyState icon={Building2} title="No active properties" compact />
+      </div>
+    )
   }
   return (
     <ul className="list">

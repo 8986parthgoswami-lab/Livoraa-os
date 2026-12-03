@@ -608,6 +608,31 @@ describe('redesigned screens', () => {
     expect(await screen.findByRole('heading', { name: 'Units' })).toBeInTheDocument()
   })
 
+  it('switches property, marks the current one, and works from the keyboard', async () => {
+    const lake = { ...PROPERTY, id: 'p2', name: 'Lake House', is_active: false }
+    signedIn('owner', {
+      'GET /api/properties': [200, [PROPERTY, lake]],
+      'GET /api/properties/p2/units': [200, []],
+      'GET /api/properties/p2/photos': [200, []],
+    })
+    render(<App />)
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Switch property: All properties' }),
+    )
+    expect(screen.getByRole('link', { name: 'All properties' })).toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: /Lake House\s*Inactive/ })).toBeInTheDocument()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(document.activeElement).toHaveTextContent('Lake House')
+    await userEvent.keyboard('{ArrowDown}{ArrowUp}{Enter}')
+    expect(await screen.findByRole('heading', { name: 'Lake House' })).toBeInTheDocument()
+    const trigger = screen.getByRole('button', { name: 'Switch property: Lake House' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(trigger)
+    await userEvent.keyboard('{ArrowDown}{Escape}')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger).toHaveFocus()
+  })
+
   it('signs out from the profile menu and leaves no address behind', async () => {
     window.location.hash = '#/units'
     signedIn('manager', { 'POST /api/auth/logout': [204, null] })
