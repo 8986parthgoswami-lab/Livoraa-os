@@ -93,3 +93,12 @@
 ### Owner decisions on hardening (2026-12-03)
 - **Inactive units** and their photos are hidden from reception and housekeeping. Owners, and managers of the property, keep access. Only owners can deactivate or activate.
 - **House rules and status notes** are logged with old and new values, who and when. Passwords, codes, phone, email and ID numbers are replaced with "[hidden]" by pattern matching (also in addresses). When only a hidden part changed, the log says "changed". Pattern matching cannot recognise everything, such as a guest's name, so the forms ask people not to type private details.
+
+## Interface redesign decisions (2026-12-03)
+- **Owner brief:** light ivory, minimal, desktop-first, same look on every screen. Frontend only; no API, database or permission change.
+- **New free packages:** `lucide-react` (icons, ISC) and `@fontsource-variable/inter` (font, OFL). The font is served by the app, so no outside font service is contacted.
+- **Menu shows only screens that exist.** Calendar, Bookings, Guests, Tasks, Finance, Reports and QR Portal join it in the milestones that build them (`frontend/src/app/nav.ts`).
+- **No invented figures.** Overview shows a dash for check-ins, check-outs, bookings and payments. If any unit list fails to load, no totals are shown.
+- **Contrast:** the palette greys `#777B73` and `#A0A39B` are too faint for small text, so small text uses `#62665E` and input edges use `#8F938B`.
+- **Addresses** are kept after `#` (for example `#/properties/<id>`), with no router package. An address a role may not open shows Overview; the API still decides access.
+- **Activity filters** work on loaded entries, because the API has no search. Property history is left out because the API cannot filter by property.

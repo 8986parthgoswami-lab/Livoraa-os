@@ -137,3 +137,20 @@
 **Manual test check (read-only, local database):** none of the 12 steps is recorded. No test property, unit or manager, no new sign-in, and no log entry after number 10.
 
 **Limitation:** hiding private text uses patterns. It can miss unusual wording and guest names, and can hide harmless text such as a dress code.
+
+## 2026-12-03 — Interface redesign (frontend only)
+**Built:** design tokens and shared components (`frontend/src/ui`); sidebar, top bar, phone drawer (`frontend/src/app`); new Overview and Units screens; redesigned sign-in, Properties, property, unit, Team, Activity, Settings, forced-password, housekeeping and guest-notice screens. No backend, database, permission or migration change.
+
+**Before:** one narrow column, four tabs, no addresses (refresh lost the place), forms always open, no search.
+
+**Verified:** `check.ps1` with the test database: backend **207 passed**, frontend **49 passed**, 0 failed, 0 skipped; format, lint, types and production build passed. Headless Edge, production build, real API, test database: 360, 390, 430, 768, 1024, 1440 and 1920 px; no sideways scrolling, controls at least 48px at 900px and below, text contrast, no outside requests, QR code scanned and printed on one page, all four roles. 8 rules broken on purpose: 6 caught, 1 real test gap (test added), 1 made no visible difference.
+
+**Existing tests:** steps were updated for the new screens (links instead of buttons, dialogs instead of "tap again"). No check on permissions or on what is sent to the API was removed. The audit suspected that the property form could undo another person’s edit; no way to make that happen was found.
+
+**Found and fixed:** closing a dialog lost keyboard focus; phone menu button showed on desktop; uneven figures; cover photo size; words split inside tables at 768px.
+
+**Not run:** real phones, Safari, Firefox, screen-reader software, many properties at once.
+
+**Limitations:** units load with one request per property; photos have no thumbnails; activity filters cover loaded entries; unsaved form text is lost if the page is left.
+
+**Next:** owner review and the 12 manual steps. Milestone 3 has not been started.
