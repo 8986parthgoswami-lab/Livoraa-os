@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AuditEntry } from '../../lib/client'
 import { Activity } from './Activity'
@@ -77,4 +78,21 @@ it.each<[string, Record<string, unknown>, unknown]>([
   ['auth.login', { method: 'password' }, []],
 ])('describes %s %j', (action, details, expected) => {
   expect(changesIn(entry(action, details))).toEqual(expected)
+})
+
+it('filters loaded entries by words, person and action', async () => {
+  const rows = [
+    entry('unit.updated', { base_rate: ['2500.00', '1800.5'] }),
+    { ...entry('city.created', { name: 'Testville' }), id: 2, actor_name: 'Owner', subject: null },
+  ]
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(rows))))
+  render(<Activity />)
+  await userEvent.type(await screen.findByLabelText('Search activity'), '1,800')
+  expect(screen.getByText('1 of 2 loaded entries match.')).toBeInTheDocument()
+  expect(screen.getByText('Garden House · 101')).toBeInTheDocument()
+  await userEvent.clear(screen.getByLabelText('Search activity'))
+  await userEvent.selectOptions(screen.getByLabelText('Filter by person'), 'Owner')
+  expect(screen.queryByText('Garden House · 101')).toBeNull()
+  await userEvent.selectOptions(screen.getByLabelText('Filter by action'), 'unit.updated')
+  expect(screen.getByText('Nothing matches')).toBeInTheDocument()
 })

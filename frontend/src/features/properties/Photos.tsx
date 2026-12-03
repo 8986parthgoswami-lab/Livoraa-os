@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { ImageIcon, ImagePlus } from 'lucide-react'
 import { api, upload, type Photo } from '../../lib/client'
 import { useAction } from '../../lib/hooks'
-import { ErrorNote } from './shared'
+import { ConfirmButton } from '../../ui/Dialog'
+import { Card, EmptyState, ErrorNote } from '../../ui/Layout'
+import { useToast } from '../../ui/toast'
 
 function UploadButton({
   label,
@@ -13,7 +15,8 @@ function UploadButton({
   onFile: (file: File) => void
 }) {
   return (
-    <label className={`button-quiet upload${busy ? ' upload-busy' : ''}`}>
+    <label className={`btn btn-secondary upload${busy ? ' upload-busy' : ''}`}>
+      <ImagePlus size={16} aria-hidden="true" />
       {busy ? 'Saving…' : label}
       <input
         type="file"
@@ -45,51 +48,60 @@ export function Photos({
 }) {
   const base = `/properties/${propertyId}/photos`
   const { busy, error, run } = useAction()
-  const [confirming, setConfirming] = useState<string | null>(null)
+  const toast = useToast()
   const shown = photos.filter((p) => p.purpose === 'photo' && p.unit_id === (unitId ?? null))
 
   return (
-    <section className="card" aria-labelledby="photos-heading">
-      <h2 id="photos-heading">Photos</h2>
-      {shown.length === 0 && <p className="muted">No photos yet.</p>}
-      <ul className="photo-grid">
-        {shown.map((p, i) => (
-          <li key={p.id} className="stack">
-            <img src={`/api${base}/${p.id}`} alt={`Photo ${i + 1}`} loading="lazy" />
-            {canEdit && (
-              <button
-                type="button"
-                className="button-quiet"
-                disabled={busy}
-                onClick={() => {
-                  if (confirming !== p.id) return setConfirming(p.id)
-                  void run(async () => {
-                    await api('DELETE', `${base}/${p.id}`)
-                    setConfirming(null)
-                    onChanged()
-                  })
-                }}
-              >
-                {confirming === p.id ? 'Tap again to delete' : `Delete photo ${i + 1}`}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+    <Card
+      title="Photos"
+      action={
+        canEdit && (
+          <UploadButton
+            label="Add a photo"
+            busy={busy}
+            onFile={(file) =>
+              void run(async () => {
+                await upload(`${base}${unitId ? `?unit_id=${unitId}` : ''}`, file)
+                toast('Photo added.')
+                onChanged()
+              })
+            }
+          />
+        )
+      }
+    >
       <ErrorNote text={error} />
-      {canEdit && (
-        <UploadButton
-          label="Add a photo"
-          busy={busy}
-          onFile={(file) =>
-            void run(async () => {
-              await upload(`${base}${unitId ? `?unit_id=${unitId}` : ''}`, file)
-              onChanged()
-            })
-          }
-        />
+      {shown.length === 0 ? (
+        <EmptyState icon={ImageIcon} title="No photos yet" compact>
+          {canEdit && 'JPEG, PNG or WebP, up to 8 MB each.'}
+        </EmptyState>
+      ) : (
+        <ul className="photo-grid">
+          {shown.map((p, i) => (
+            <li key={p.id}>
+              <img src={`/api${base}/${p.id}`} alt={`Photo ${i + 1}`} loading="lazy" />
+              {canEdit && (
+                <ConfirmButton
+                  label={`Delete photo ${i + 1}`}
+                  title={`Delete photo ${i + 1}?`}
+                  body="The photo will be removed. This cannot be undone."
+                  confirmLabel="Delete photo"
+                  danger
+                  disabled={busy}
+                  onConfirm={() =>
+                    void run(async () => {
+                      await api('DELETE', `${base}/${p.id}`)
+                      toast('Photo deleted.')
+                      onChanged()
+                    })
+                  }
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-    </section>
+    </Card>
   )
 }
 
@@ -106,29 +118,32 @@ export function Logo({
 }) {
   const base = `/properties/${propertyId}/photos`
   const { busy, error, run } = useAction()
+  const toast = useToast()
   const logo = photos.find((p) => p.purpose === 'logo')
   if (!logo && !canEdit) return null
   return (
-    <section className="card" aria-labelledby="logo-heading">
-      <h2 id="logo-heading">Logo</h2>
+    <Card title="Logo">
       {logo ? (
         <img className="logo" src={`/api${base}/${logo.id}`} alt="Property logo" />
       ) : (
-        <p className="muted">No logo yet.</p>
+        <p className="secondary">No logo yet.</p>
       )}
       <ErrorNote text={error} />
       {canEdit && (
-        <UploadButton
-          label={logo ? 'Replace logo' : 'Add a logo'}
-          busy={busy}
-          onFile={(file) =>
-            void run(async () => {
-              await upload(`${base}?purpose=logo`, file)
-              onChanged()
-            })
-          }
-        />
+        <div className="actions">
+          <UploadButton
+            label={logo ? 'Replace logo' : 'Add a logo'}
+            busy={busy}
+            onFile={(file) =>
+              void run(async () => {
+                await upload(`${base}?purpose=logo`, file)
+                toast('Logo saved.')
+                onChanged()
+              })
+            }
+          />
+        </div>
       )}
-    </section>
+    </Card>
   )
 }

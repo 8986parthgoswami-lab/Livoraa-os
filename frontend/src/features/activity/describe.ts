@@ -7,6 +7,32 @@ import {
 } from '../../lib/client'
 import { KIND_LABEL, STATUS_LABEL, rupees } from '../properties/format'
 
+const ACTION_LABEL: Record<string, string> = {
+  'auth.login': 'Signed in',
+  'auth.logout': 'Signed out',
+  'auth.login_failed': 'Failed sign-in attempt',
+  'auth.password_changed': 'Changed their password',
+  'business.created': 'Business created',
+  'city.created': 'Added a city',
+  'city.updated': 'Updated a city',
+  'property.created': 'Added a property',
+  'property.updated': 'Updated a property',
+  'unit.created': 'Added a unit',
+  'unit.updated': 'Updated a unit',
+  'unit.status_changed': 'Changed a unit’s status',
+  'unit.qr_replaced': 'Replaced a QR code',
+  'photo.added': 'Added a photo or logo',
+  'photo.deleted': 'Deleted a photo',
+  'team.member_added': 'Added a team member',
+  'team.member_updated': 'Updated a team member',
+  'team.password_reset': 'Reset a team member’s password',
+}
+
+export const formatTime = (iso: string) =>
+  new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+
+export const actionLabel = (action: string) => ACTION_LABEL[action] ?? action
+
 export interface Change {
   label: string
   /** Missing for a newly added record, which has no old value. */

@@ -1,72 +1,77 @@
 import { useState } from 'react'
+import { Power } from 'lucide-react'
+import { useWorkspace } from '../../app/workspace'
 import { api, type Photo, type Unit, type UnitKind, type UnitStatus } from '../../lib/client'
 import { useAction } from '../../lib/hooks'
-import { changedFields, KIND_LABEL, rupees, STATUS_LABEL } from './format'
+import { Button } from '../../ui/Button'
+import { ConfirmButton } from '../../ui/Dialog'
+import { SelectField, TextField } from '../../ui/Field'
+import { Card, ErrorNote, Fact, PageHeader } from '../../ui/Layout'
+import { useToast } from '../../ui/toast'
+import { changedFields, KIND_LABEL, options, rupees, STATUS_LABEL } from './format'
 import { Photos } from './Photos'
 import { QrCode } from './QrCode'
-import { ConfirmButton, ErrorNote, Fact, TextField } from './shared'
+import { StatusBadge } from './StatusBadge'
 
 export function UnitDetail({
   unit,
   propertyName,
   photos,
-  can,
-  onBack,
   onSaved,
   onPhotosChanged,
 }: {
   unit: Unit
   propertyName: string
   photos: Photo[]
-  can: (capability: string) => boolean
-  onBack: () => void
   onSaved: () => void
   onPhotosChanged: () => void
 }) {
+  const { can } = useWorkspace()
   const path = `/properties/${unit.property_id}/units/${unit.id}`
+  const hasSide = can('unit.status') || can('qr.view')
   return (
     <>
-      <button type="button" className="button-quiet" onClick={onBack}>
-        ← {propertyName}
-      </button>
-      <section className="card" aria-labelledby="unit-heading">
-        <div className="row-static">
-          <h1 id="unit-heading">{unit.name}</h1>
-          <span className={`pill ${unit.is_active ? `status-${unit.status}` : ''}`}>
-            {unit.is_active ? STATUS_LABEL[unit.status] : 'Inactive'}
-          </span>
+      <PageHeader title={unit.name} subtitle={propertyName} badge={<StatusBadge unit={unit} />} />
+      <div className={hasSide ? 'split' : 'stack'}>
+        <div className="stack">
+          <Card title="Details">
+            <dl className="facts facts-row">
+              <Fact label="Type">{KIND_LABEL[unit.kind]}</Fact>
+              <Fact label="Guests">{unit.capacity}</Fact>
+              <Fact label="Price per night">{unit.base_rate && rupees(unit.base_rate)}</Fact>
+              <Fact label="Tax rate">{unit.tax_rate && `${Number(unit.tax_rate)}%`}</Fact>
+              <Fact label="Amenities">{unit.amenities.join(', ')}</Fact>
+              <Fact label="Status note">{unit.status_note}</Fact>
+              {!unit.is_active && <Fact label="Last status">{STATUS_LABEL[unit.status]}</Fact>}
+            </dl>
+          </Card>
+          {can('property.edit') && (
+            <UnitForm unit={unit} path={path} canAdmin={can('property.admin')} onSaved={onSaved} />
+          )}
+          <Photos
+            propertyId={unit.property_id}
+            unitId={unit.id}
+            photos={photos}
+            canEdit={can('property.edit')}
+            onChanged={onPhotosChanged}
+          />
         </div>
-        <dl className="facts">
-          <Fact label="Type">{KIND_LABEL[unit.kind]}</Fact>
-          <Fact label="Guests">{unit.capacity}</Fact>
-          <Fact label="Price per night">{unit.base_rate && rupees(unit.base_rate)}</Fact>
-          <Fact label="Tax rate">{unit.tax_rate && `${unit.tax_rate}%`}</Fact>
-          <Fact label="Amenities">{unit.amenities.join(', ')}</Fact>
-          <Fact label="Status note">{unit.status_note}</Fact>
-          {!unit.is_active && <Fact label="Last status">{STATUS_LABEL[unit.status]}</Fact>}
-        </dl>
-      </section>
-      {can('unit.status') && (
-        <StatusForm key={unit.status_changed_at} unit={unit} path={path} onSaved={onSaved} />
-      )}
-      {can('property.edit') && (
-        <UnitForm unit={unit} path={path} canAdmin={can('property.admin')} onSaved={onSaved} />
-      )}
-      <Photos
-        propertyId={unit.property_id}
-        unitId={unit.id}
-        photos={photos}
-        canEdit={can('property.edit')}
-        onChanged={onPhotosChanged}
-      />
-      {can('qr.view') && (
-        <QrCode
-          path={path}
-          propertyName={propertyName}
-          unitName={unit.name}
-          canReplace={can('property.admin')}
-        />
-      )}
+        {hasSide && (
+          <div className="stack">
+            {can('unit.status') && (
+              <StatusForm key={unit.status_changed_at} unit={unit} path={path} onSaved={onSaved} />
+            )}
+            {can('qr.view') && (
+              <QrCode
+                path={path}
+                propertyName={propertyName}
+                unitName={unit.name}
+                canReplace={can('property.admin')}
+              />
+            )}
+          </div>
+        )}
+      </div>
     </>
   )
 }
@@ -75,6 +80,7 @@ function StatusForm({ unit, path, onSaved }: { unit: Unit; path: string; onSaved
   const [status, setStatus] = useState<UnitStatus>(unit.status)
   const [note, setNote] = useState(unit.status_note ?? '')
   const { busy, error, run } = useAction()
+  const toast = useToast()
   return (
     <form
       className="card"
@@ -82,35 +88,34 @@ function StatusForm({ unit, path, onSaved }: { unit: Unit; path: string; onSaved
         e.preventDefault()
         void run(async () => {
           await api('PUT', `${path}/status`, { status, note: note.trim() || null })
+          toast(`Status saved: ${STATUS_LABEL[status]}.`)
           onSaved()
         })
       }}
     >
       <h2>Change status</h2>
-      <label className="field">
-        Status
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as UnitStatus)
-            setNote('')
-          }}
-        >
-          {Object.entries(STATUS_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="muted">
-        Notes are kept in the activity log. Do not type passwords, ID numbers or guest details.
-      </p>
-      <TextField label="Note (optional)" value={note} onChange={setNote} maxLength={200} />
+      <SelectField
+        label="Status"
+        value={status}
+        onChange={(v) => {
+          setStatus(v as UnitStatus)
+          setNote('')
+        }}
+        options={options(STATUS_LABEL)}
+      />
+      <TextField
+        label="Note (optional)"
+        hint="Notes are kept in the activity log. Do not type passwords, ID numbers or guest details."
+        value={note}
+        onChange={setNote}
+        maxLength={200}
+      />
       <ErrorNote text={error} />
-      <button className="button" disabled={busy}>
-        Save status
-      </button>
+      <div className="actions">
+        <Button type="submit" variant="primary" busy={busy}>
+          Save status
+        </Button>
+      </div>
     </form>
   )
 }
@@ -135,19 +140,18 @@ function UnitForm({
   const [capacity, setCapacity] = useState(unit.capacity?.toString() ?? '')
   const [rate, setRate] = useState(unit.base_rate ?? '')
   const [amenities, setAmenities] = useState(unit.amenities.join(', '))
-  const [saved, setSaved] = useState(false)
   const { busy, error, run } = useAction()
+  const toast = useToast()
 
   const save = (body: object) =>
     run(async () => {
-      setSaved(false)
       if (Object.keys(body).length > 0) {
         const result = await api<Unit>('PATCH', path, body)
         // Only the fields just sent; the rest may hold other people's newer values.
         const sent = Object.entries(result).filter(([key]) => key in body)
         setBase((b) => ({ ...b, ...Object.fromEntries(sent) }))
       }
-      setSaved(true)
+      toast('Saved.')
       onSaved()
     })
 
@@ -174,67 +178,71 @@ function UnitForm({
       }}
     >
       <h2>Edit unit</h2>
-      {canAdmin && (
-        <>
-          <TextField
-            label="Unit name or number"
-            value={name}
-            onChange={setName}
-            maxLength={80}
-            required
-          />
-          <label className="field">
-            Type
-            <select value={kind} onChange={(e) => setKind(e.target.value as UnitKind)}>
-              {Object.entries(KIND_LABEL).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </>
-      )}
-      <TextField
-        label="Number of guests"
-        value={capacity}
-        onChange={setCapacity}
-        inputMode="numeric"
-      />
-      <TextField
-        label="Price per night (₹)"
-        value={rate}
-        onChange={setRate}
-        inputMode="decimal"
-        placeholder="2500"
-      />
-      {canAdmin && (
-        <TextField label="Tax rate (%)" value={tax} onChange={setTax} inputMode="decimal" />
-      )}
-      <TextField
-        label="Amenities (separate with commas)"
-        value={amenities}
-        onChange={setAmenities}
-        placeholder="Wi-Fi, AC, Geyser"
-      />
-      <ErrorNote text={error} />
-      {saved && !error && (
-        <p role="status" className="success">
-          Saved.
-        </p>
-      )}
-      <button className="button" disabled={busy}>
-        Save unit
-      </button>
-      {canAdmin && (
-        <ConfirmButton
-          key={String(unit.is_active)}
-          label={unit.is_active ? 'Deactivate unit' : 'Activate unit'}
-          confirmLabel={unit.is_active ? 'Tap again to deactivate' : 'Tap again to activate'}
-          disabled={busy}
-          onConfirm={() => void save({ is_active: !unit.is_active })}
+      <div className="form-grid">
+        {canAdmin && (
+          <>
+            <TextField
+              label="Unit name or number"
+              value={name}
+              onChange={setName}
+              maxLength={80}
+              required
+            />
+            <SelectField
+              label="Type"
+              value={kind}
+              onChange={(v) => setKind(v as UnitKind)}
+              options={options(KIND_LABEL)}
+            />
+          </>
+        )}
+        <TextField
+          label="Number of guests"
+          value={capacity}
+          onChange={setCapacity}
+          inputMode="numeric"
         />
-      )}
+        <TextField
+          label="Price per night (₹)"
+          value={rate}
+          onChange={setRate}
+          inputMode="decimal"
+          placeholder="2500"
+        />
+        {canAdmin && (
+          <TextField label="Tax rate (%)" value={tax} onChange={setTax} inputMode="decimal" />
+        )}
+        <div className="span-2">
+          <TextField
+            label="Amenities (separate with commas)"
+            value={amenities}
+            onChange={setAmenities}
+            placeholder="Wi-Fi, AC, Geyser"
+          />
+        </div>
+      </div>
+      <ErrorNote text={error} />
+      <div className="actions">
+        <Button type="submit" variant="primary" busy={busy}>
+          Save unit
+        </Button>
+        {canAdmin && (
+          <ConfirmButton
+            label={unit.is_active ? 'Deactivate unit' : 'Activate unit'}
+            icon={Power}
+            danger={unit.is_active}
+            title={unit.is_active ? `Deactivate ${unit.name}?` : `Activate ${unit.name}?`}
+            body={
+              unit.is_active
+                ? 'Reception will no longer see it. Nothing is deleted, and you can activate it again.'
+                : 'It will be visible to staff again.'
+            }
+            confirmLabel={unit.is_active ? 'Deactivate' : 'Activate'}
+            disabled={busy}
+            onConfirm={() => void save({ is_active: !unit.is_active })}
+          />
+        )}
+      </div>
     </form>
   )
 }

@@ -1,4 +1,5 @@
 import type { UnitKind, UnitStatus } from '../../lib/client'
+import type { Tone } from '../../ui/Layout'
 
 export const KIND_LABEL: Record<UnitKind, string> = {
   room: 'Room',
@@ -12,6 +13,19 @@ export const STATUS_LABEL: Record<UnitStatus, string> = {
   cleaning: 'Cleaning',
   blocked: 'Blocked',
 }
+
+export const STATUS_TONE: Record<UnitStatus, Tone> = {
+  vacant_ready: 'success',
+  occupied: 'info',
+  needs_cleaning: 'warning',
+  cleaning: 'warning',
+  blocked: 'danger',
+}
+
+export const options = <K extends string>(labels: Record<K, string>) =>
+  Object.entries(labels) as [K, string][]
+
+export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** The API sends money as exact text such as "2499.50". */
 export const rupees = (amount: string) =>

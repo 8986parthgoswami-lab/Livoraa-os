@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { api, type Role } from '../../lib/client'
 import { useAction } from '../../lib/hooks'
+import { Button } from '../../ui/Button'
+import { TextField } from '../../ui/Field'
+import { ErrorNote } from '../../ui/Layout'
+import { useToast } from '../../ui/toast'
 
 export function ChangePassword({
   role,
@@ -14,8 +18,8 @@ export function ChangePassword({
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [repeat, setRepeat] = useState('')
-  const [done, setDone] = useState(false)
   const { busy, error, run } = useAction()
+  const toast = useToast()
   const minimum = role === 'owner' || role === 'manager' ? 12 : 8
   const mismatch = repeat !== '' && next !== repeat
 
@@ -25,7 +29,6 @@ export function ChangePassword({
       onSubmit={(e) => {
         e.preventDefault()
         if (next !== repeat) return
-        setDone(false)
         void run(async () => {
           await api('POST', '/auth/change-password', {
             current_password: current,
@@ -34,57 +37,51 @@ export function ChangePassword({
           setCurrent('')
           setNext('')
           setRepeat('')
-          setDone(true)
+          toast('Password changed. Other devices have been signed out.')
           onChanged?.()
         })
       }}
     >
-      <h2>{forced ? 'Choose your own password' : 'Change password'}</h2>
-      {forced && <p className="muted">You signed in with a temporary password.</p>}
-      <label className="field">
-        {forced ? 'Temporary password' : 'Current password'}
-        <input
-          type="password"
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-          autoComplete="current-password"
-          required
-        />
-      </label>
-      <label className="field">
-        New password (at least {minimum} characters)
-        <input
-          type="password"
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-          autoComplete="new-password"
-          minLength={minimum}
-          required
-        />
-      </label>
-      <label className="field">
-        Repeat new password
-        <input
-          type="password"
-          value={repeat}
-          onChange={(e) => setRepeat(e.target.value)}
-          autoComplete="new-password"
-          required
-        />
-      </label>
-      {(mismatch || error) && (
-        <p role="alert" className="error">
-          {mismatch ? 'The new passwords do not match.' : error}
+      <div>
+        <h2>{forced ? 'Choose your own password' : 'Change password'}</h2>
+        <p className="hint">
+          {forced
+            ? 'You signed in with a temporary password.'
+            : 'Your other devices will be signed out.'}
         </p>
-      )}
-      {done && !error && (
-        <p role="status" className="success">
-          Password changed. Other devices have been signed out.
-        </p>
-      )}
-      <button className="button" disabled={busy || mismatch}>
-        Save password
-      </button>
+      </div>
+      <TextField
+        label={forced ? 'Temporary password' : 'Current password'}
+        type="password"
+        value={current}
+        onChange={setCurrent}
+        autoComplete="current-password"
+        required
+      />
+      <TextField
+        label="New password"
+        hint={`At least ${minimum} characters`}
+        type="password"
+        value={next}
+        onChange={setNext}
+        autoComplete="new-password"
+        minLength={minimum}
+        required
+      />
+      <TextField
+        label="Repeat new password"
+        type="password"
+        value={repeat}
+        onChange={setRepeat}
+        autoComplete="new-password"
+        required
+      />
+      <ErrorNote text={mismatch ? 'The new passwords do not match.' : error} />
+      <div className="actions">
+        <Button type="submit" variant="primary" busy={busy} disabled={mismatch}>
+          Save password
+        </Button>
+      </div>
     </form>
   )
 }

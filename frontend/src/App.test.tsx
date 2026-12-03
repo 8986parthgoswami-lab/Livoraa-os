@@ -95,6 +95,7 @@ const signedIn = (role: Role, more: Record<string, Reply | (() => Reply)> = {}) 
     'GET /api/auth/me': [200, me(role)],
     'GET /api/properties': [200, [PROPERTY]],
     'GET /api/cities': [200, [CITY]],
+    'GET /api/audit?limit=6': [200, []],
     'GET /api/properties/p1/units': [200, [UNIT]],
     'GET /api/properties/p1/photos': [200, []],
     'GET /api/properties/p1/units/u1/qr': [200, QR],
@@ -103,9 +104,15 @@ const signedIn = (role: Role, more: Record<string, Reply | (() => Reply)> = {}) 
 
 afterEach(() => vi.unstubAllGlobals())
 
+async function goTo(label: string) {
+  const nav = await screen.findByRole('navigation', { name: 'Main' })
+  await userEvent.click(within(nav).getByRole('link', { name: label }))
+}
+
 async function openProperty() {
-  await userEvent.click(await screen.findByRole('button', { name: /Garden House/ }))
-  await screen.findByText('101')
+  await goTo('Properties')
+  await userEvent.click(await screen.findByRole('link', { name: 'Garden House' }))
+  await screen.findByRole('link', { name: '101' })
 }
 
 describe('signing in', () => {
@@ -125,7 +132,7 @@ describe('signing in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect sign-in details')
     ok = true
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Garden House')).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument()
     const login = calls.find((c) => c.key === 'POST /api/auth/login')!
     expect(login.headers['X-Livoraa-Request']).toBe('1')
     expect(login.body).toEqual({ identifier: 'x@example.test', password: 'secret' })
@@ -165,14 +172,14 @@ describe('signing in', () => {
     await userEvent.clear(screen.getByLabelText('Repeat new password'))
     await userEvent.type(screen.getByLabelText('Repeat new password'), 'copper-rain-47')
     await userEvent.click(screen.getByRole('button', { name: 'Save password' }))
-    expect(await screen.findByText('Garden House')).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument()
     expect(calls.some((c) => c.key === 'POST /api/auth/change-password')).toBe(true)
   })
 
   it('signs out', async () => {
     const calls = signedIn('reception', { 'POST /api/auth/logout': [204, null] })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Account' }))
+    await goTo('Settings')
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByLabelText('Email or phone number')).toBeInTheDocument()
     expect(calls.some((c) => c.key === 'POST /api/auth/logout')).toBe(true)
@@ -181,15 +188,15 @@ describe('signing in', () => {
 
 describe('each role sees only what it needs', () => {
   it.each<[Role, string[]]>([
-    ['owner', ['Properties', 'Team', 'Activity', 'Account']],
-    ['manager', ['Properties', 'Account']],
-    ['reception', ['Properties', 'Account']],
-  ])('%s tabs', async (role, expected) => {
+    ['owner', ['Overview', 'Properties', 'Units', 'Team', 'Activity', 'Settings']],
+    ['manager', ['Overview', 'Properties', 'Units', 'Settings']],
+    ['reception', ['Overview', 'Properties', 'Units', 'Settings']],
+  ])('%s menu', async (role, expected) => {
     signedIn(role)
     render(<App />)
-    const nav = await screen.findByRole('navigation')
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
     const labels = within(nav)
-      .getAllByRole('button')
+      .getAllByRole('link')
       .map((b) => b.textContent)
     expect(labels).toEqual(expected)
   })
@@ -218,8 +225,9 @@ describe('each role sees only what it needs', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Edit details' }))
       expect(screen.queryByLabelText('Property name') !== null).toBe(canAdmin)
       expect(shown('Deactivate property')).toBe(canAdmin)
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     }
-    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+    await userEvent.click(screen.getByRole('link', { name: '101' }))
     expect(await screen.findByRole('heading', { name: '101' })).toBeInTheDocument()
     expect(shown('Save unit')).toBe(canEdit)
     expect(shown('Save status')).toBe(canEdit)
@@ -235,7 +243,7 @@ describe('each role sees only what it needs', () => {
 describe('units', () => {
   const openUnit = async () => {
     await openProperty()
-    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+    await userEvent.click(screen.getByRole('link', { name: '101' }))
   }
 
   it('a manager saves only what changed', async () => {
@@ -279,7 +287,7 @@ describe('units', () => {
     expect(await screen.findByText(/Do not print this for guests yet/)).toBeInTheDocument()
   })
 
-  it('replacing a QR code needs a second tap', async () => {
+  it('replacing a QR code needs a confirmation', async () => {
     const calls = signedIn('owner', {
       'POST /api/properties/p1/units/u1/qr/replace': [204, null],
     })
@@ -288,7 +296,7 @@ describe('units', () => {
     const posts = () => calls.filter((c) => c.key.endsWith('/qr/replace')).length
     await userEvent.click(screen.getByRole('button', { name: 'Replace QR code' }))
     expect(posts()).toBe(0)
-    await userEvent.click(screen.getByRole('button', { name: /^Tap again/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Replace code' }))
     await waitFor(() => expect(posts()).toBe(1))
   })
 
@@ -316,11 +324,13 @@ describe('owner tasks', () => {
       },
     })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /Garden House/ }))
-    await userEvent.type(await screen.findByLabelText('Unit name or number'), 'Suite A')
-    await userEvent.selectOptions(screen.getByLabelText('Type'), 'apartment_suite')
+    await openProperty()
     await userEvent.click(screen.getByRole('button', { name: 'Add unit' }))
-    expect(await screen.findByText('Suite A')).toBeInTheDocument()
+    const form = within(screen.getByRole('dialog', { name: 'Add a unit' }))
+    await userEvent.type(await screen.findByLabelText('Unit name or number'), 'Suite A')
+    await userEvent.selectOptions(form.getByLabelText('Type'), 'apartment_suite')
+    await userEvent.click(form.getByRole('button', { name: 'Add unit' }))
+    expect(await screen.findByRole('link', { name: 'Suite A' })).toBeInTheDocument()
     const post = calls.find((c) => c.key === 'POST /api/properties/p1/units')!
     expect(post.body).toEqual({
       name: 'Suite A',
@@ -345,11 +355,12 @@ describe('owner tasks', () => {
       'POST /api/team': [201, { member, temporary_password: 'temp-pass-xyz' }],
     })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Team' }))
+    await goTo('Team')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add team member' }))
     await userEvent.type(await screen.findByLabelText('Full name'), 'New Person')
     await userEvent.type(screen.getByLabelText('Phone number'), '9876500000')
     await userEvent.click(screen.getByLabelText('Garden House'))
-    await userEvent.click(screen.getByRole('button', { name: 'Add team member' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add member' }))
     expect(await screen.findByText('temp-pass-xyz')).toBeInTheDocument()
     expect(calls.find((c) => c.key === 'POST /api/team')!.body).toEqual({
       full_name: 'New Person',
@@ -372,9 +383,11 @@ describe('owner tasks', () => {
       'PATCH /api/cities/c2': [200, {}],
     })
     render(<App />)
+    await goTo('Properties')
     const lakeside = await screen.findByRole('region', { name: 'Lakeside' })
     expect(within(lakeside).getByText('Lake House')).toBeInTheDocument()
     expect(within(lakeside).queryByText('Garden House')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Manage cities' }))
     await userEvent.click(screen.getByRole('button', { name: 'Edit city Lakeside' }))
     await userEvent.type(screen.getByLabelText('City name'), ' North')
     await userEvent.click(screen.getByRole('button', { name: 'Save city' }))
@@ -400,7 +413,7 @@ describe('safe editing', () => {
     })
     render(<App />)
     await openProperty()
-    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+    await userEvent.click(screen.getByRole('link', { name: '101' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save status' }))
     await screen.findByText('₹3,000.00')
     const guests = screen.getByLabelText('Number of guests')
@@ -426,10 +439,10 @@ describe('safe editing', () => {
     const calls = signedIn('owner', { [key]: [200, { ...UNIT, is_active: false }] })
     render(<App />)
     await openProperty()
-    await userEvent.click(screen.getByRole('button', { name: /101/ }))
+    await userEvent.click(screen.getByRole('link', { name: '101' }))
     await userEvent.click(screen.getByRole('button', { name: 'Deactivate unit' }))
     expect(calls.some((c) => c.key === key)).toBe(false)
-    await userEvent.click(screen.getByRole('button', { name: 'Tap again to deactivate' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Deactivate' }))
     await waitFor(() =>
       expect(calls.find((c) => c.key === key)?.body).toEqual({ is_active: false }),
     )
@@ -450,7 +463,7 @@ describe('safe editing', () => {
       'PATCH /api/team/m1': [200, member],
     })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Team' }))
+    await goTo('Team')
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Old Name' }))
     const name = screen.getByLabelText('Name')
     await userEvent.clear(name)
@@ -463,5 +476,145 @@ describe('safe editing', () => {
         phone: '9876500000',
       }),
     )
+  })
+})
+
+describe('redesigned screens', () => {
+  it('overview counts only real, active units and invents nothing else', async () => {
+    signedIn('owner', {
+      'GET /api/properties': [200, [PROPERTY, { ...PROPERTY, id: 'p2', is_active: false }]],
+      'GET /api/properties/p1/units': [
+        200,
+        [
+          UNIT,
+          { ...UNIT, id: 'u2', name: '102', status: 'occupied' },
+          { ...UNIT, id: 'u3', name: '103', status: 'occupied', is_active: false },
+        ],
+      ],
+    })
+    render(<App />)
+    expect(await screen.findByText('50%')).toBeInTheDocument()
+    const value = (label: string) => screen.getByText(label).nextElementSibling?.textContent
+    expect(value('Occupied units')).toBe('1')
+    expect(value('Available units')).toBe('1')
+    for (const label of [
+      'Today’s check-ins',
+      'Today’s check-outs',
+      'Total bookings',
+      'Pending payments',
+    ])
+      expect(value(label)).toBe('—')
+  })
+
+  it.each<[Role, boolean, boolean]>([
+    ['owner', true, true],
+    ['manager', true, false],
+    ['reception', false, false],
+  ])('%s property list controls', async (role, canEdit, canAdmin) => {
+    signedIn(role)
+    render(<App />)
+    await goTo('Properties')
+    await screen.findByRole('link', { name: 'Garden House' })
+    const shown = (name: string) => screen.queryByRole('button', { name }) !== null
+    expect(shown('Manage cities')).toBe(canAdmin)
+    expect(shown('Add property')).toBe(canAdmin)
+    expect(shown('Edit Garden House')).toBe(canEdit)
+    await goTo('Units')
+    await screen.findByRole('link', { name: '101' })
+    expect(shown('Add unit')).toBe(canAdmin)
+  })
+
+  it('shows no totals when units could not be loaded', async () => {
+    signedIn('owner', { 'GET /api/properties/p1/units': [500, null] })
+    render(<App />)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Occupied units').nextElementSibling).toHaveTextContent('—')
+  })
+
+  it('a manager opening an owner-only address lands on the overview', async () => {
+    window.location.hash = '#/team'
+    const calls = signedIn('manager')
+    render(<App />)
+    expect(await screen.findByText('Occupancy overview')).toBeInTheDocument()
+    expect(calls.some((c) => /team|audit/.test(c.key))).toBe(false)
+  })
+
+  it('opens a unit from its address and says so when it is not available', async () => {
+    window.location.hash = '#/properties/p1/units/u1'
+    signedIn('reception')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: '101' })).toBeInTheDocument()
+    window.location.hash = '#/properties/p1/units/gone'
+    expect(await screen.findByText('This unit is not available')).toBeInTheDocument()
+    window.location.hash = '#/properties/gone'
+    expect(await screen.findByText('This property is not available')).toBeInTheDocument()
+  })
+
+  it('filters units and offers the inactive filter only to roles that may see them', async () => {
+    signedIn('reception', {
+      'GET /api/properties/p1/units': [
+        200,
+        [UNIT, { ...UNIT, id: 'u2', name: 'Suite A', status: 'blocked' }],
+      ],
+    })
+    render(<App />)
+    await goTo('Units')
+    const status = await screen.findByLabelText('Filter by status')
+    expect(within(status).queryByRole('option', { name: 'Inactive' })).toBeNull()
+    await userEvent.selectOptions(status, 'blocked')
+    expect(screen.getByRole('link', { name: 'Suite A' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '101' })).toBeNull()
+    await userEvent.type(screen.getByLabelText('Search units'), 'zzz')
+    expect(screen.getByText('No units match')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /QR/ })).toBeNull()
+  })
+
+  it('shows a problem under the field and sends nothing', async () => {
+    const calls = signedIn('owner')
+    render(<App />)
+    await openProperty()
+    await userEvent.click(screen.getByRole('link', { name: '101' }))
+    const guests = screen.getByLabelText('Number of guests')
+    await userEvent.clear(guests)
+    await userEvent.type(guests, 'abc')
+    await userEvent.click(screen.getByRole('button', { name: 'Save unit' }))
+    expect(screen.getByText(/Use digits only/)).toBeInTheDocument()
+    expect(guests).toHaveAccessibleDescription(/Use digits only/)
+    expect(guests).toHaveFocus()
+    expect(calls.some((c) => c.key.startsWith('PATCH'))).toBe(false)
+    await userEvent.type(guests, '4')
+    expect(screen.queryByText(/Use digits only/)).toBeNull()
+  })
+
+  it('cancelling a confirmation changes nothing', async () => {
+    const calls = signedIn('owner')
+    render(<App />)
+    await openProperty()
+    await userEvent.click(screen.getByRole('link', { name: '101' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Deactivate unit' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep as it is' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(calls.some((c) => c.key.startsWith('PATCH'))).toBe(false)
+  })
+
+  it('opens and closes the phone menu', async () => {
+    signedIn('reception')
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    const drawer = within(screen.getByRole('dialog', { name: 'Menu' }))
+    expect(drawer.queryByRole('link', { name: 'Team' })).toBeNull()
+    await userEvent.click(drawer.getByRole('link', { name: 'Units' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Units' })).toBeInTheDocument()
+  })
+
+  it('signs out from the profile menu and leaves no address behind', async () => {
+    window.location.hash = '#/units'
+    signedIn('manager', { 'POST /api/auth/logout': [204, null] })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Profile menu' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByLabelText('Email or phone number')).toBeInTheDocument()
+    expect(window.location.hash).toBe('')
   })
 })

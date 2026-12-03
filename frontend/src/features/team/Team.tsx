@@ -1,72 +1,201 @@
 import { useState } from 'react'
+import { Copy, KeyRound, Pencil, Plus, Power, SearchX } from 'lucide-react'
+import { useWorkspace } from '../../app/workspace'
 import {
   ROLE_LABEL,
   api,
-  type Me,
   type Member,
   type MemberCreated,
   type Property,
   type Role,
 } from '../../lib/client'
 import { useAction, useLoad } from '../../lib/hooks'
-import { changedFields } from '../properties/format'
-import { ConfirmButton, TextField } from '../properties/shared'
+import { Button } from '../../ui/Button'
+import { ConfirmButton, Dialog } from '../../ui/Dialog'
+import { SearchField, SelectField, TextField } from '../../ui/Field'
+import { Avatar, Badge, Card, EmptyState, ErrorNote, PageHeader, Skeleton } from '../../ui/Layout'
+import { Table, type Column } from '../../ui/Table'
+import { useToast } from '../../ui/toast'
+import { changedFields, options } from '../properties/format'
 
-interface Secret {
-  name: string
-  password: string
-}
+type Open = { kind: 'add' } | { kind: 'edit'; member: Member }
 
-export function Team({ me }: { me: Me }) {
+export function Team() {
+  const { me, properties, error } = useWorkspace()
   const team = useLoad<Member[]>('/team')
-  const properties = useLoad<Property[]>('/properties')
-  const [secret, setSecret] = useState<Secret | null>(null)
-  const onSecret = (r: MemberCreated) =>
-    setSecret({ name: r.member.full_name, password: r.temporary_password })
+  const [secret, setSecret] = useState<MemberCreated | null>(null)
+  const [open, setOpen] = useState<Open | null>(null)
+  const [search, setSearch] = useState('')
+  const [role, setRole] = useState('')
+  const [status, setStatus] = useState('')
+  const close = () => setOpen(null)
+
+  const access = (m: Member) =>
+    m.role === 'owner'
+      ? 'All properties'
+      : properties
+          ?.filter((p) => m.property_ids.includes(p.id))
+          .map((p) => p.name)
+          .join(', ') || 'None assigned'
+
+  const needle = search.trim().toLowerCase()
+  const shown = team.data?.filter(
+    (m) =>
+      (!needle || [m.full_name, m.email, m.phone].join(' ').toLowerCase().includes(needle)) &&
+      (!role || m.role === role) &&
+      (!status || m.is_active === (status === 'active')),
+  )
+
+  const columns: Column<Member>[] = [
+    {
+      label: 'Name',
+      primary: true,
+      render: (m) => (
+        <span className="person">
+          <Avatar name={m.full_name} />
+          <span>
+            <strong className="block">
+              {m.full_name}
+              {m.id === me.id && ' (you)'}
+            </strong>
+            <span className="hint">{[m.email, m.phone].filter(Boolean).join(' · ')}</span>
+          </span>
+        </span>
+      ),
+    },
+    { label: 'Role', render: (m) => ROLE_LABEL[m.role] },
+    { label: 'Properties', render: access },
+    {
+      label: 'Account',
+      render: (m) => (m.is_active ? <Badge tone="success">Active</Badge> : <Badge>Inactive</Badge>),
+    },
+    {
+      label: 'Actions',
+      align: 'right',
+      render: (m) =>
+        m.id === me.id ? (
+          <a href="#/settings">Your settings</a>
+        ) : (
+          <Button
+            icon={Pencil}
+            aria-label={`Edit ${m.full_name}`}
+            onClick={() => setOpen({ kind: 'edit', member: m })}
+          >
+            Edit
+          </Button>
+        ),
+    },
+  ]
 
   return (
     <>
-      {secret && (
-        <section className="card card-notice" role="status">
-          <h2>Temporary password for {secret.name}</h2>
-          <p className="secret">{secret.password}</p>
-          <p>Share it privately. It is shown only once, and they must replace it at sign-in.</p>
-          <button type="button" className="button" onClick={() => setSecret(null)}>
-            I have noted it
-          </button>
-        </section>
-      )}
-      <section className="card" aria-labelledby="team-heading">
-        <h2 id="team-heading">Team</h2>
-        {(team.error ?? properties.error) && (
-          <p role="alert" className="error">
-            {team.error ?? properties.error}
-          </p>
+      <PageHeader title="Team" subtitle="The people who can sign in, and what they can open.">
+        {properties && (
+          <Button variant="primary" icon={Plus} onClick={() => setOpen({ kind: 'add' })}>
+            Add team member
+          </Button>
         )}
-        {!team.data && !team.error && <p className="muted">Loading…</p>}
-        <ul className="list">
-          {team.data?.map((m) => (
-            <MemberRow
-              key={m.id}
-              member={m}
-              isSelf={m.id === me.id}
-              properties={properties.data ?? []}
-              onSaved={team.reload}
-              onSecret={onSecret}
-            />
-          ))}
-        </ul>
-      </section>
-      {properties.data && (
+      </PageHeader>
+      <ErrorNote text={team.error ?? error} />
+      {team.data && team.data.length > 1 && (
+        <div className="filters">
+          <SearchField label="Search team" value={search} onChange={setSearch} />
+          <SelectField
+            hideLabel
+            label="Filter by role"
+            value={role}
+            onChange={setRole}
+            options={[['', 'All roles'], ...options(ROLE_LABEL)]}
+          />
+          <SelectField
+            hideLabel
+            label="Filter by account status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              ['', 'All accounts'],
+              ['active', 'Active'],
+              ['inactive', 'Inactive'],
+            ]}
+          />
+        </div>
+      )}
+      {!team.error && (
+        <Card flush>
+          {!shown ? (
+            <Skeleton rows={4} />
+          ) : shown.length === 0 ? (
+            <EmptyState icon={SearchX} title="Nobody matches">
+              Try a different search or filter.
+            </EmptyState>
+          ) : (
+            <Table caption="Team members" columns={columns} rows={shown} rowKey={(m) => m.id} />
+          )}
+        </Card>
+      )}
+      {open?.kind === 'add' && properties && (
         <AddMember
-          properties={properties.data}
+          properties={properties}
+          onClose={close}
           onAdded={(r) => {
-            onSecret(r)
+            close()
+            setSecret(r)
             team.reload()
           }}
         />
       )}
+      {open?.kind === 'edit' && (
+        <EditMember
+          member={open.member}
+          properties={properties ?? []}
+          onClose={close}
+          onSaved={team.reload}
+          onSecret={setSecret}
+        />
+      )}
+      {secret && <SecretDialog secret={secret} onClose={() => setSecret(null)} />}
     </>
+  )
+}
+
+/** Shown once, so it can only be closed on purpose. */
+function SecretDialog({ secret, onClose }: { secret: MemberCreated; onClose: () => void }) {
+  const [copied, setCopied] = useState<boolean | null>(null)
+  return (
+    <Dialog
+      title={`Temporary password for ${secret.member.full_name}`}
+      variant="alert"
+      locked
+      onClose={onClose}
+    >
+      <p className="secret">{secret.temporary_password}</p>
+      <p className="secondary">
+        Share it privately. It is shown only once, and they must replace it at sign-in.
+      </p>
+      <p className="hint" role="status">
+        {copied === true && 'Copied.'}
+        {copied === false && 'Could not copy. Select the password and copy it yourself.'}
+      </p>
+      <div className="dialog-foot">
+        <Button
+          icon={Copy}
+          onClick={() => {
+            // Not every browser or connection allows copying.
+            void Promise.resolve()
+              .then(() => navigator.clipboard.writeText(secret.temporary_password))
+              .then(
+                () => setCopied(true),
+                () => setCopied(false),
+              )
+          }}
+        >
+          Copy
+        </Button>
+        <Button variant="primary" onClick={onClose}>
+          I have noted it
+        </Button>
+      </div>
+    </Dialog>
   )
 }
 
@@ -81,7 +210,7 @@ function PropertyChoices({
   selected: string[]
   onChange: (ids: string[]) => void
 }) {
-  if (properties.length === 0) return <p className="muted">Add a property first to assign it.</p>
+  if (properties.length === 0) return <p className="hint">Add a property first to assign it.</p>
   return (
     <fieldset className="choices">
       <legend>Properties they can access</legend>
@@ -103,110 +232,78 @@ function PropertyChoices({
   )
 }
 
+const ROLE_NOTE: Partial<Record<Role, string>> = {
+  owner: 'Owners can see and change everything, including prices and the team.',
+}
+
 function RoleSelect({ value, onChange }: { value: Role; onChange: (r: Role) => void }) {
   return (
-    <label className="field">
-      Role
-      <select value={value} onChange={(e) => onChange(e.target.value as Role)}>
-        {Object.entries(ROLE_LABEL).map(([role, label]) => (
-          <option key={role} value={role}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <SelectField
+        label="Role"
+        value={value}
+        onChange={(v) => onChange(v as Role)}
+        options={options(ROLE_LABEL)}
+      />
+      {ROLE_NOTE[value] && <p className="note">{ROLE_NOTE[value]}</p>}
+    </>
   )
 }
 
-function MemberRow({
+function EditMember({
   member,
-  isSelf,
   properties,
+  onClose,
   onSaved,
   onSecret,
 }: {
+  /** As it was when the form opened, so saving never undoes someone else's newer change. */
   member: Member
-  isSelf: boolean
   properties: Property[]
+  onClose: () => void
   onSaved: () => void
   onSecret: (r: MemberCreated) => void
 }) {
-  const [editing, setEditing] = useState(false)
-  const [contact, setContact] = useState({ full_name: '', email: '', phone: '' })
+  const [contact, setContact] = useState({
+    full_name: member.full_name,
+    email: member.email ?? '',
+    phone: member.phone ?? '',
+  })
   const set = (key: keyof typeof contact) => (value: string) =>
     setContact((c) => ({ ...c, [key]: value }))
   const [role, setRole] = useState(member.role)
   const [assigned, setAssigned] = useState(member.property_ids)
   const { busy, error, run } = useAction()
+  const toast = useToast()
   const patch = (body: object) =>
     run(async () => {
       await api('PATCH', `/team/${member.id}`, body)
-      setEditing(false)
+      toast('Saved.')
       onSaved()
+      onClose()
     })
-  const access =
-    member.role === 'owner'
-      ? 'All properties'
-      : properties
-          .filter((p) => member.property_ids.includes(p.id))
-          .map((p) => p.name)
-          .join(', ') || 'No properties assigned'
 
   return (
-    <li className="stack item">
-      <div className="row-static">
-        <span>
-          <strong>
-            {member.full_name}
-            {isSelf && ' (you)'}
-          </strong>
-          <span className="muted block">
-            {ROLE_LABEL[member.role]} · {access}
-          </span>
-          <span className="muted block">
-            {[member.email, member.phone].filter(Boolean).join(' · ')}
-          </span>
-        </span>
-        {!member.is_active && <span className="pill">Inactive</span>}
-        {!isSelf && !editing && (
-          <button
-            type="button"
-            className="button-quiet"
-            onClick={() => {
-              setContact({
-                full_name: member.full_name,
-                email: member.email ?? '',
-                phone: member.phone ?? '',
-              })
-              setRole(member.role)
-              setAssigned(member.property_ids)
-              setEditing(true)
-            }}
-            aria-label={`Edit ${member.full_name}`}
-          >
-            Edit
-          </button>
-        )}
-      </div>
-      {editing && (
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void patch({
-              ...changedFields({ ...member }, contact),
-              ...(role === member.role ? {} : { role }),
-              ...(sameIds(assigned, member.property_ids) ? {} : { property_ids: assigned }),
-            })
-          }}
-        >
-          <TextField
-            label="Name"
-            value={contact.full_name}
-            onChange={set('full_name')}
-            maxLength={120}
-            required
-          />
+    <Dialog title={`Edit ${member.full_name}`} onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void patch({
+            ...changedFields({ ...member }, contact),
+            ...(role === member.role ? {} : { role }),
+            ...(sameIds(assigned, member.property_ids) ? {} : { property_ids: assigned }),
+          })
+        }}
+      >
+        <TextField
+          label="Name"
+          value={contact.full_name}
+          onChange={set('full_name')}
+          maxLength={120}
+          required
+        />
+        <div className="form-grid">
           <TextField label="Phone" type="tel" value={contact.phone} onChange={set('phone')} />
           <TextField
             label="Email address"
@@ -214,53 +311,64 @@ function MemberRow({
             value={contact.email}
             onChange={set('email')}
           />
-          <p className="muted">Changing role, phone or email signs them out.</p>
-          <RoleSelect value={role} onChange={setRole} />
-          {role !== 'owner' && (
-            <PropertyChoices properties={properties} selected={assigned} onChange={setAssigned} />
-          )}
-          <button className="button" disabled={busy}>
-            Save changes
-          </button>
+        </div>
+        <RoleSelect value={role} onChange={setRole} />
+        <p className="hint">Changing role, phone or email signs them out.</p>
+        {role !== 'owner' && (
+          <PropertyChoices properties={properties} selected={assigned} onChange={setAssigned} />
+        )}
+        <div className="actions">
           <ConfirmButton
             label="Reset password"
-            confirmLabel="Tap again: their old password will stop working"
+            icon={KeyRound}
+            title={`Reset the password for ${member.full_name}?`}
+            body="Their old password will stop working and they will be signed out. You will get a new temporary password to share."
+            confirmLabel="Reset it"
+            danger
             disabled={busy}
             onConfirm={() =>
               void run(async () => {
                 onSecret(await api<MemberCreated>('POST', `/team/${member.id}/reset-password`))
-                setEditing(false)
+                onClose()
               })
             }
           />
           <ConfirmButton
-            key={String(member.is_active)}
             label={member.is_active ? 'Deactivate' : 'Activate'}
-            confirmLabel={
-              member.is_active ? 'Tap again: they will be signed out' : 'Tap again to activate'
+            icon={Power}
+            title={
+              member.is_active ? `Deactivate ${member.full_name}?` : `Activate ${member.full_name}?`
             }
+            body={
+              member.is_active
+                ? 'They will be signed out and cannot sign in. Nothing is deleted, and you can activate them again.'
+                : 'They will be able to sign in again.'
+            }
+            confirmLabel={member.is_active ? 'Yes, deactivate' : 'Yes, activate'}
+            danger={member.is_active}
             disabled={busy}
             onConfirm={() => void patch({ is_active: !member.is_active })}
           />
-          <button type="button" className="button-quiet" onClick={() => setEditing(false)}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-    </li>
+        </div>
+        <ErrorNote text={error} />
+        <div className="dialog-foot">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" busy={busy}>
+            Save changes
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   )
 }
 
 function AddMember({
   properties,
+  onClose,
   onAdded,
 }: {
   properties: Property[]
+  onClose: () => void
   onAdded: (r: MemberCreated) => void
 }) {
   const [fullName, setFullName] = useState('')
@@ -272,66 +380,59 @@ function AddMember({
   const needsEmail = role === 'owner' || role === 'manager'
 
   return (
-    <form
-      className="card"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void run(async () => {
-          const created = await api<MemberCreated>('POST', '/team', {
-            full_name: fullName,
-            role,
-            email: email || null,
-            phone: phone || null,
-            property_ids: role === 'owner' ? [] : assigned,
+    <Dialog title="Add a team member" onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void run(async () => {
+            onAdded(
+              await api<MemberCreated>('POST', '/team', {
+                full_name: fullName,
+                role,
+                email: email || null,
+                phone: phone || null,
+                property_ids: role === 'owner' ? [] : assigned,
+              }),
+            )
           })
-          setFullName('')
-          setEmail('')
-          setPhone('')
-          setAssigned([])
-          onAdded(created)
-        })
-      }}
-    >
-      <h2>Add a team member</h2>
-      <label className="field">
-        Full name
-        <input
+        }}
+      >
+        <TextField
+          label="Full name"
           value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
+          onChange={setFullName}
           maxLength={120}
           required
         />
-      </label>
-      <RoleSelect value={role} onChange={setRole} />
-      <label className="field">
-        Phone number
-        <input
-          type="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          required={!needsEmail && !email}
-        />
-      </label>
-      <label className="field">
-        Email {needsEmail ? '' : '(optional)'}
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required={needsEmail}
-        />
-      </label>
-      {role !== 'owner' && (
-        <PropertyChoices properties={properties} selected={assigned} onChange={setAssigned} />
-      )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      <button className="button" disabled={busy}>
-        Add team member
-      </button>
-    </form>
+        <RoleSelect value={role} onChange={setRole} />
+        <div className="form-grid">
+          <TextField
+            label="Phone number"
+            type="tel"
+            value={phone}
+            onChange={setPhone}
+            required={!needsEmail && !email}
+          />
+          <TextField
+            label={needsEmail ? 'Email' : 'Email (optional)'}
+            type="email"
+            value={email}
+            onChange={setEmail}
+            required={needsEmail}
+          />
+        </div>
+        {role !== 'owner' && (
+          <PropertyChoices properties={properties} selected={assigned} onChange={setAssigned} />
+        )}
+        <ErrorNote text={error} />
+        <div className="dialog-foot">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" busy={busy}>
+            Add member
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   )
 }

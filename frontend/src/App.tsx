@@ -1,22 +1,33 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { NAV, type Section } from './app/nav'
+import { Shell } from './app/Shell'
+import { WorkspaceContext, type Workspace } from './app/workspace'
 import { Activity } from './features/activity/Activity'
 import { ChangePassword } from './features/auth/ChangePassword'
+import { Settings } from './features/auth/Settings'
 import { SignIn } from './features/auth/SignIn'
+import { Overview } from './features/overview/Overview'
 import { Properties } from './features/properties/Properties'
+import { PropertyDetail } from './features/properties/PropertyDetail'
+import { Units } from './features/properties/Units'
 import { SystemStatus } from './features/system-status/SystemStatus'
 import { Team } from './features/team/Team'
-import { api, ApiError, errorText, SIGNED_OUT, type Me } from './lib/client'
-import { useAction } from './lib/hooks'
-
-type Screen = 'properties' | 'team' | 'activity' | 'account'
-
-// Hiding a tab is only convenience; the API enforces every permission itself.
-const TABS: { id: Screen; label: string; needs?: string }[] = [
-  { id: 'properties', label: 'Properties', needs: 'property.view' },
-  { id: 'team', label: 'Team', needs: 'team.manage' },
-  { id: 'activity', label: 'Activity', needs: 'audit.view' },
-  { id: 'account', label: 'Account' },
-]
+import {
+  api,
+  ApiError,
+  errorText,
+  SIGNED_OUT,
+  type City,
+  type Me,
+  type Property,
+} from './lib/client'
+import { useAction, useLoad } from './lib/hooks'
+import { propertyHref, useRoute } from './lib/router'
+import { Brand } from './ui/Brand'
+import { Button } from './ui/Button'
+import { Card, EmptyState, ErrorNote, Skeleton, type Crumb } from './ui/Layout'
+import { ToastProvider } from './ui/ToastProvider'
+import { LogOut, SearchX } from 'lucide-react'
 
 type AuthState =
   | { kind: 'loading' }
@@ -50,20 +61,21 @@ export default function App() {
 
   if (auth.kind === 'loading') {
     return (
-      <main className="shell shell-narrow">
-        <p className="muted">Loading…</p>
+      <main className="solo">
+        <Skeleton />
       </main>
     )
   }
   if (auth.kind === 'error') {
     return (
-      <main className="shell shell-narrow">
-        <p role="alert" className="error">
-          {auth.message}
-        </p>
-        <button type="button" className="button" onClick={() => void refresh()}>
+      <main className="solo">
+        <div className="solo-head">
+          <Brand size={40} />
+        </div>
+        <ErrorNote text={auth.message} />
+        <Button variant="primary" onClick={() => void refresh()}>
           Try again
-        </button>
+        </Button>
         {import.meta.env.DEV && <SystemStatus />}
       </main>
     )
@@ -72,12 +84,17 @@ export default function App() {
     return <SignIn onSignedIn={(me) => setAuth({ kind: 'signed-in', me })} />
   }
   return (
-    <SignedIn
-      key={auth.me.id}
-      me={auth.me}
-      onSignedOut={() => setAuth({ kind: 'signed-out' })}
-      onChanged={() => void refresh()}
-    />
+    <ToastProvider key={auth.me.id}>
+      <SignedIn
+        me={auth.me}
+        onSignedOut={() => {
+          // The next person must not land on the last person's screen.
+          window.history.replaceState(null, '', window.location.pathname)
+          setAuth({ kind: 'signed-out' })
+        }}
+        onChanged={() => void refresh()}
+      />
+    </ToastProvider>
   )
 }
 
@@ -90,104 +107,156 @@ function SignedIn({
   onSignedOut: () => void
   onChanged: () => void
 }) {
-  const tabs = TABS.filter((t) => !t.needs || me.capabilities.includes(t.needs))
-  const [screen, setScreen] = useState<Screen>(tabs[0].id)
-  const signOut = useAction()
-
-  const signOutButton = (
-    <>
-      <button
-        type="button"
-        className="button-quiet"
-        disabled={signOut.busy}
-        onClick={() =>
-          void signOut.run(async () => {
-            try {
-              await api('POST', '/auth/logout')
-            } catch (e) {
-              // Already signed out on the server is fine.
-              if (!(e instanceof ApiError && e.status === 401)) throw e
-            }
-            onSignedOut()
-          })
+  const action = useAction()
+  const signOut = {
+    busy: action.busy,
+    error: action.error,
+    run: () =>
+      void action.run(async () => {
+        try {
+          await api('POST', '/auth/logout')
+        } catch (e) {
+          // Already signed out on the server is fine.
+          if (!(e instanceof ApiError && e.status === 401)) throw e
         }
-      >
-        Sign out
-      </button>
-      {signOut.error && (
-        <p role="alert" className="error">
-          {signOut.error}
-        </p>
-      )}
-    </>
-  )
-
-  const header = (
-    <header className="topbar">
-      <p className="eyebrow">{me.business_name}</p>
-      <p className="muted">{me.full_name}</p>
-    </header>
-  )
-
-  if (me.must_change_password) {
-    return (
-      <div className="shell shell-narrow">
-        {header}
-        <main className="stack">
-          <ChangePassword role={me.role} forced onChanged={onChanged} />
-          {signOutButton}
-        </main>
-      </div>
-    )
+        onSignedOut()
+      }),
   }
 
   // PRD 3.5: housekeeping gets one simple screen. Tasks themselves arrive in Milestone 6.
-  if (me.role === 'housekeeping') {
+  if (me.must_change_password || me.role === 'housekeeping') {
     return (
-      <div className="shell shell-narrow">
-        {header}
-        <main className="stack">
-          <section className="card">
-            <h1>You are signed in</h1>
-            <p lang="hi">आप साइन इन हैं।</p>
-            <p className="muted">Cleaning tasks are not available yet.</p>
-            <p className="muted" lang="hi">
-              सफ़ाई के काम अभी उपलब्ध नहीं हैं।
-            </p>
-          </section>
-          {signOutButton}
+      <div className="solo">
+        <header className="solo-head">
+          <Brand size={36} />
+          <p className="secondary">
+            {me.full_name} · {me.business_name}
+          </p>
+        </header>
+        <main className="stack" tabIndex={-1}>
+          {me.must_change_password ? (
+            <ChangePassword role={me.role} forced onChanged={onChanged} />
+          ) : (
+            <Card>
+              <h1>You are signed in</h1>
+              <p lang="hi">आप साइन इन हैं।</p>
+              <p className="secondary">Cleaning tasks are not available yet.</p>
+              <p className="secondary" lang="hi">
+                सफ़ाई के काम अभी उपलब्ध नहीं हैं।
+              </p>
+            </Card>
+          )}
+          <ErrorNote text={signOut.error} />
+          <Button icon={LogOut} busy={signOut.busy} onClick={signOut.run}>
+            Sign out
+          </Button>
         </main>
       </div>
     )
   }
+  return <Workplace me={me} signOut={signOut} />
+}
+
+function Workplace({
+  me,
+  signOut,
+}: {
+  me: Me
+  signOut: { busy: boolean; error: string | null; run: () => void }
+}) {
+  const { parts, query } = useRoute()
+  const path = parts.join('/')
+  const properties = useLoad<Property[]>('/properties')
+  const cities = useLoad<City[]>('/cities')
+
+  // Opening another screen fetches the list again, so it does not go stale.
+  const reloadProperties = properties.reload
+  const reloadCities = cities.reload
+  const lastPath = useRef(path)
+  useEffect(() => {
+    if (lastPath.current === path) return
+    lastPath.current = path
+    reloadProperties()
+    reloadCities()
+  }, [path, reloadProperties, reloadCities])
+
+  const can = (capability: string) => me.capabilities.includes(capability)
+  const items = NAV.filter((i) => !i.needs || can(i.needs))
+  // An unknown or forbidden address shows the first screen this role may see.
+  const current = items.find((i) => i.id === parts[0]) ?? items[0]
+  const section: Section = current.id
+
+  const propertyId = section === 'properties' ? parts[1] : undefined
+  const property = properties.data?.find((p) => p.id === propertyId)
+  const unitId = property && parts[2] === 'units' ? parts[3] : undefined
+  const [unitName, setUnitName] = useState('')
+
+  const crumbs: Crumb[] = [{ label: current.label, href: `#/${section}` }]
+  if (property) crumbs.push({ label: property.name, href: propertyHref(property.id) })
+  if (unitId) crumbs.push({ label: unitName || 'Unit' })
+
+  const workspace: Workspace = {
+    me,
+    can,
+    properties: properties.data,
+    cities: cities.data,
+    error: properties.error ?? cities.error,
+    reloadProperties,
+    reloadCities,
+  }
 
   return (
-    <div className="shell with-tabs">
-      {header}
-      <main className="stack">
-        {screen === 'properties' && <Properties me={me} />}
-        {screen === 'team' && <Team me={me} />}
-        {screen === 'activity' && <Activity />}
-        {screen === 'account' && (
-          <>
-            <ChangePassword role={me.role} />
-            {signOutButton}
-          </>
+    <WorkspaceContext value={workspace}>
+      <Shell
+        items={items}
+        section={section}
+        propertyId={propertyId}
+        crumbs={crumbs}
+        path={path}
+        signOut={signOut}
+      >
+        {section === 'overview' && <Overview />}
+        {section === 'properties' && !propertyId && <Properties />}
+        {section === 'properties' && propertyId && property && (
+          <PropertyDetail
+            key={property.id}
+            property={property}
+            unitId={unitId}
+            onUnitName={setUnitName}
+          />
         )}
-      </main>
-      <nav className="tabs" aria-label="Main">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className="tab"
-            aria-current={screen === t.id ? 'page' : undefined}
-            onClick={() => setScreen(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
-    </div>
+        {section === 'properties' && propertyId && !property && (
+          <Card>
+            {workspace.error ? (
+              <ErrorNote text={workspace.error} />
+            ) : properties.data ? (
+              <NotFound what="property" href="#/properties" back="All properties" />
+            ) : (
+              <Skeleton />
+            )}
+          </Card>
+        )}
+        {section === 'units' && <Units key={query.toString()} status={query.get('status') ?? ''} />}
+        {section === 'team' && <Team />}
+        {section === 'activity' && <Activity />}
+        {section === 'settings' && <Settings signOut={signOut} />}
+      </Shell>
+    </WorkspaceContext>
+  )
+}
+
+function NotFound({ what, href, back }: { what: string; href: string; back: string }) {
+  return (
+    <EmptyState
+      icon={SearchX}
+      title={`This ${what} is not available`}
+      action={
+        <a className="btn btn-secondary" href={href}>
+          {back}
+        </a>
+      }
+    >
+      It may have been deactivated, or you may not have access to it.
+    </EmptyState>
   )
 }

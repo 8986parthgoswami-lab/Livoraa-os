@@ -3,7 +3,7 @@
   "short_name": "LIVORAA",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#faf7f0",
-  "theme_color": "#2f4a36",
+  "background_color": "#f7f6f2",
+  "theme_color": "#344f3d",
   "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

@@ -10,9 +10,12 @@ const LABEL: Record<CheckState, string> = {
 function StatusRow({ name, state }: { name: string; state: CheckState | 'checking' }) {
   const text = state === 'checking' ? 'Checking…' : LABEL[state]
   return (
-    <li className="status-row">
-      <span className="status-name">{name}</span>
-      <span className={`status-pill status-${state}`} data-testid={`status-${name.toLowerCase()}`}>
+    <li className="row">
+      <span>{name}</span>
+      <span
+        className={`badge badge-${state === 'ok' ? 'success' : state === 'checking' ? 'neutral' : 'danger'}`}
+        data-testid={`status-${name.toLowerCase()}`}
+      >
         {text}
       </span>
     </li>
@@ -45,12 +48,17 @@ export function SystemStatus() {
   return (
     <section className="card" aria-labelledby="status-heading" aria-busy={checking}>
       <h2 id="status-heading">System status</h2>
-      <p className="muted">Local development health checks for the API and database.</p>
-      <ul className="status-list" aria-live="polite">
+      <p className="hint">Local development health checks for the API and database.</p>
+      <ul className="list" aria-live="polite">
         <StatusRow name="API" state={checking || !health ? 'checking' : health.api} />
         <StatusRow name="Database" state={checking || !health ? 'checking' : health.database} />
       </ul>
-      <button type="button" className="button" onClick={() => void run()} disabled={checking}>
+      <button
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => void run()}
+        disabled={checking}
+      >
         Check again
       </button>
     </section>

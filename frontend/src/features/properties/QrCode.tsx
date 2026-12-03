@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { Printer, RefreshCw, TriangleAlert } from 'lucide-react'
 import { api, type Qr } from '../../lib/client'
 import { useAction, useLoad } from '../../lib/hooks'
-import { ErrorNote } from './shared'
+import { Button } from '../../ui/Button'
+import { ConfirmButton } from '../../ui/Dialog'
+import { Card, ErrorNote, Skeleton } from '../../ui/Layout'
+import { useToast } from '../../ui/toast'
 
 export function QrCode({
   path,
@@ -16,16 +19,16 @@ export function QrCode({
 }) {
   const qr = useLoad<Qr>(`${path}/qr`)
   const { busy, error, run } = useAction()
-  const [confirming, setConfirming] = useState(false)
+  const toast = useToast()
 
   return (
-    <section className="card qr-card" aria-labelledby="qr-heading">
-      <h2 id="qr-heading">QR code</h2>
+    <Card title="QR code" subtitle="The guest page behind this code is not available yet.">
       <ErrorNote text={qr.error ?? error} />
+      {!qr.data && !qr.error && <Skeleton />}
       {qr.data && (
         <>
           <div className="qr-sheet">
-            <p className="qr-title">{propertyName}</p>
+            <p>{propertyName}</p>
             <img
               className="qr"
               src={`data:image/svg+xml,${encodeURIComponent(qr.data.svg)}`}
@@ -33,35 +36,42 @@ export function QrCode({
             />
             <p>{unitName}</p>
           </div>
-          <p className="muted">The guest page behind this code is not available yet.</p>
           {!qr.data.ready_to_print && (
-            <p className="error">
-              Do not print this for guests yet. It points to this computer, so it will not open on a
-              guest’s phone.
+            <p className="note note-error">
+              <TriangleAlert size={16} aria-hidden="true" />
+              <span>
+                Do not print this for guests yet. It points to this computer, so it will not open on
+                a guest’s phone.
+              </span>
             </p>
           )}
-          <button type="button" className="button" onClick={() => window.print()}>
-            Print
-          </button>
         </>
       )}
-      {canReplace && (
-        <button
-          type="button"
-          className="button-quiet"
-          disabled={busy}
-          onClick={() => {
-            if (!confirming) return setConfirming(true)
-            void run(async () => {
-              await api('POST', `${path}/qr/replace`)
-              setConfirming(false)
-              qr.reload()
-            })
-          }}
-        >
-          {confirming ? 'Tap again: printed codes will stop working' : 'Replace QR code'}
-        </button>
-      )}
-    </section>
+      <div className="actions">
+        {qr.data && (
+          <Button icon={Printer} onClick={() => window.print()}>
+            Print
+          </Button>
+        )}
+        {canReplace && (
+          <ConfirmButton
+            label="Replace QR code"
+            icon={RefreshCw}
+            title="Replace this QR code?"
+            body="Codes already printed for this unit will stop working. This cannot be undone."
+            confirmLabel="Replace code"
+            danger
+            disabled={busy}
+            onConfirm={() =>
+              void run(async () => {
+                await api('POST', `${path}/qr/replace`)
+                toast('QR code replaced.')
+                qr.reload()
+              })
+            }
+          />
+        )}
+      </div>
+    </Card>
   )
 }
