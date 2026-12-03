@@ -187,3 +187,23 @@
 **Not done:** the owner's own hands-on test. Files and photos were not copied. The owner confirmed today's changes to real properties and units are correct.
 
 **Next:** owner decision on Milestone 3, which has not been started.
+
+## 2026-12-03 — Milestone 3: bookings and calendar
+**Scope:** create, edit, cancel and no-show; sources; history; calendar; date blocks; availability; database overlap protection; back-to-back stays; iCal import and export; conflict alerts. **Acceptance:** concurrent tests cannot create overlapping reservations.
+
+**Built:** migration 0004, 20 signed-in API routes and one public calendar feed, background calendar reading, Calendar and Bookings screens, booking page with history, Calendar links on the unit page, real booking figures on Overview.
+
+**Verified:**
+- `scripts/check.ps1`: backend **304 passed** (97 new), frontend **76 passed** (12 new), 0 failed, 0 skipped. Format, lint, types and build passed.
+- Acceptance: 12 simultaneous requests for the same dates, three rounds, exactly one winner each. 8 people mixing bookings, moves, blocks and cancels on two units: no overlap, no server error. 12 direct database writers that skip the app's checks: one winner.
+- Headless Edge on a copy of the real database (copy deleted): booking, refused overlap, back-to-back, block, edit, move, cancel, search, calendar links. No sideways scrolling at 360 px.
+- A live read of one public Google holiday calendar worked; `https://localhost` was refused.
+- Real database: backed up, backup restored and compared equal, then upgraded to 0004. All existing records identical before and after.
+
+**Mistakes made and fixed:** commit `3881d10` held a test file that could not load (a stray null character); fixed in the next commit. A new activity label clashed with a status-change field; an existing test caught it. The first browser run picked a property without units (script mistake).
+
+**Not verified:** a real Airbnb or Booking.com link; export read by another site (needs a public HTTPS address); real phones, Safari, Firefox, screen readers. Deadlock and overlap tests ran on one computer.
+
+**Limits:** iCal is not instant, so a double sale between two reads is flagged, not prevented. An event that Airbnb lists under "Airbnb (Not available)" is skipped only when LIVORAA already holds every night of it.
+
+**Next:** owner review. Milestone 4 has not been started.

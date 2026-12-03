@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_EVENTS = 5000
-TIMEOUT = 15
+# Short enough that "Read now" answers while the person waits.
+TIMEOUT = 6
 OWN_UID = "@livoraa-os"
 
 
@@ -179,6 +180,8 @@ def fetch(url: str) -> str:
     """Download a calendar. Only public HTTPS addresses, checked again after every redirect."""
     deadline = clock.monotonic() + TIMEOUT * 2
     for _ in range(4):
+        if clock.monotonic() > deadline:
+            raise IcalError("The calendar's website was too slow.")
         try:
             parts = urlsplit(url)
             port = parts.port

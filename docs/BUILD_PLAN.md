@@ -19,6 +19,8 @@ Property profile, caretaker, address, check-in/out, house rules, branding, atomi
 Create/edit/cancel, source tracking, history, master calendar, date blocking, availability, database-enforced same-unit overlap protection, back-to-back stays, iCal import/export and conflict alerts.
 **Acceptance:** concurrent booking tests cannot create overlapping reservations.
 
+**Status:** built and tested; owner review pending. Real Airbnb/Booking.com links not yet tried.
+
 ## 4 — Guests and stay workflow
 Guest profile matching by phone, stay history, notes, preferences, secure ID upload, check-in/check-out and event-driven unit status.
 

@@ -8,6 +8,7 @@ import { ConfirmButton } from '../../ui/Dialog'
 import { SelectField, TextField } from '../../ui/Field'
 import { Card, ErrorNote, Fact, PageHeader } from '../../ui/Layout'
 import { useToast } from '../../ui/toast'
+import { CalendarLinks } from './CalendarLinks'
 import { changedFields, KIND_LABEL, options, rupees, STATUS_LABEL } from './format'
 import { Photos } from './Photos'
 import { QrCode } from './QrCode'
@@ -69,6 +70,7 @@ export function UnitDetail({
                 canReplace={can('property.admin')}
               />
             )}
+            {can('ical.manage') && <CalendarLinks path={path} />}
           </div>
         )}
       </div>

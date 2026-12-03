@@ -29,3 +29,4 @@ export function useRoute() {
 export const propertyHref = (id: string) => `#/properties/${encodeURIComponent(id)}`
 export const unitHref = (propertyId: string, unitId: string) =>
   `${propertyHref(propertyId)}/units/${encodeURIComponent(unitId)}`
+export const bookingHref = (id: string) => `#/bookings/${encodeURIComponent(id)}`

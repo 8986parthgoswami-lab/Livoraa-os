@@ -6,6 +6,9 @@ import { Activity } from './features/activity/Activity'
 import { ChangePassword } from './features/auth/ChangePassword'
 import { Settings } from './features/auth/Settings'
 import { SignIn } from './features/auth/SignIn'
+import { BookingDetail } from './features/bookings/BookingDetail'
+import { Bookings } from './features/bookings/Bookings'
+import { Calendar } from './features/bookings/Calendar'
 import { Overview } from './features/overview/Overview'
 import { Properties } from './features/properties/Properties'
 import { PropertyDetail } from './features/properties/PropertyDetail'
@@ -193,6 +196,8 @@ function Workplace({
 
   const crumbs: Crumb[] = [{ label: current.label, href: `#/${section}` }]
   if (property) crumbs.push({ label: property.name, href: propertyHref(property.id) })
+  const bookingId = section === 'bookings' ? parts[1] : undefined
+  if (bookingId) crumbs.push({ label: 'Booking' })
   if (unitId) crumbs.push({ label: unitName || 'Unit' })
 
   const workspace: Workspace = {
@@ -216,6 +221,9 @@ function Workplace({
         signOut={signOut}
       >
         {section === 'overview' && <Overview />}
+        {section === 'calendar' && <Calendar />}
+        {section === 'bookings' && !bookingId && <Bookings />}
+        {bookingId && <BookingDetail key={bookingId} id={bookingId} />}
         {section === 'properties' && !propertyId && <Properties />}
         {section === 'properties' && propertyId && property && (
           <PropertyDetail

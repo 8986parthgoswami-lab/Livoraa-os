@@ -102,3 +102,15 @@
 - **Contrast:** the palette greys `#777B73` and `#A0A39B` are too faint for small text, so small text uses `#62665E` and input edges use `#8F938B`.
 - **Addresses** are kept after `#` (for example `#/properties/<id>`), with no router package. An address a role may not open shows Overview; the API still decides access.
 - **Activity filters** work on loaded entries, because the API has no search. Property history is left out because the API cannot filter by property.
+
+## Milestone 3 decisions (2026-12-03)
+- **One table** (`calendar_entries`) holds bookings, blocked dates and imported events, so one PostgreSQL exclusion rule prevents overlaps on a unit. The check-out day is free. The rule needs the `btree_gist` extension, which ships with PostgreSQL.
+- **Only new tables** in migration 0004. No existing table got new columns.
+- **Cancelled and no-show** bookings free their dates. Closed bookings cannot be edited or reopened.
+- **Roles:** reception can add bookings and change guest name, phone, guest count and notes. Dates, unit, price, source, cancel, no-show and blocks need a manager or owner. Calendar links are owner only.
+- **Unit status** (such as Blocked) does not block dates; blocked dates do.
+- **Deactivating** a unit or property is refused while it has bookings that have not ended.
+- **Log:** guest name and phone are recorded as "changed" only. Notes and reasons pass through the private-details filter.
+- **iCal import:** read about every 20 minutes while the API runs. A failed or unreadable calendar keeps the old dates. A clash is stored as a flagged double booking; it never removes the booking that came first. Repeating events are refused. Links must be public HTTPS; private network addresses are refused. Links are never shown again or logged.
+- **iCal export:** dates only, and only LIVORAA's own bookings and blocks. Airbnb and Booking.com should therefore also be linked to each other directly.
+- **Later:** check-in and check-out (Milestone 4), payments (Milestone 5).

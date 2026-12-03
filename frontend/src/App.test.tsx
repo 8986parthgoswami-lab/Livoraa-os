@@ -7,6 +7,9 @@ import type { Me, Role } from './lib/client'
 const CAPABILITIES: Record<Role, string[]> = {
   owner: [
     'audit.view',
+    'booking.create',
+    'booking.manage',
+    'booking.view',
     'city.manage',
     'property.admin',
     'property.create',
@@ -17,8 +20,17 @@ const CAPABILITIES: Record<Role, string[]> = {
     'unit.status',
     'unit.view_inactive',
   ],
-  manager: ['property.edit', 'property.view', 'qr.view', 'unit.status', 'unit.view_inactive'],
-  reception: ['property.view'],
+  manager: [
+    'booking.create',
+    'booking.manage',
+    'booking.view',
+    'property.edit',
+    'property.view',
+    'qr.view',
+    'unit.status',
+    'unit.view_inactive',
+  ],
+  reception: ['booking.create', 'booking.view', 'property.view'],
   housekeeping: [],
 }
 
@@ -96,6 +108,8 @@ const signedIn = (role: Role, more: Record<string, Reply | (() => Reply)> = {}) 
     'GET /api/properties': [200, [PROPERTY]],
     'GET /api/cities': [200, [CITY]],
     'GET /api/audit?limit=6': [200, []],
+    'GET /api/bookings/summary': [200, { arrivals: [], departures: [], open_bookings: 0 }],
+    'GET /api/conflicts': [200, []],
     'GET /api/properties/p1/units': [200, [UNIT]],
     'GET /api/properties/p1/photos': [200, []],
     'GET /api/properties/p1/units/u1/qr': [200, QR],
@@ -188,9 +202,12 @@ describe('signing in', () => {
 
 describe('each role sees only what it needs', () => {
   it.each<[Role, string[]]>([
-    ['owner', ['Overview', 'Properties', 'Units', 'Team', 'Activity', 'Settings']],
-    ['manager', ['Overview', 'Properties', 'Units', 'Settings']],
-    ['reception', ['Overview', 'Properties', 'Units', 'Settings']],
+    [
+      'owner',
+      ['Overview', 'Calendar', 'Bookings', 'Properties', 'Units', 'Team', 'Activity', 'Settings'],
+    ],
+    ['manager', ['Overview', 'Calendar', 'Bookings', 'Properties', 'Units', 'Settings']],
+    ['reception', ['Overview', 'Calendar', 'Bookings', 'Properties', 'Units', 'Settings']],
   ])('%s menu', async (role, expected) => {
     signedIn(role)
     render(<App />)
@@ -574,19 +591,17 @@ describe('redesigned screens', () => {
           { ...UNIT, id: 'u3', name: '103', status: 'occupied', is_active: false },
         ],
       ],
+      'GET /api/bookings/summary': [200, { arrivals: [], departures: [], open_bookings: 7 }],
     })
     render(<App />)
     expect(await screen.findByText('50%')).toBeInTheDocument()
     const value = (label: string) => screen.getByText(label).nextElementSibling?.textContent
     expect(value('Occupied units')).toBe('1')
     expect(value('Available units')).toBe('1')
-    for (const label of [
-      'Today’s check-ins',
-      'Today’s check-outs',
-      'Total bookings',
-      'Pending payments',
-    ])
-      expect(value(label)).toBe('—')
+    await waitFor(() => expect(value('Open bookings')).toBe('7'))
+    expect(value('Today’s check-ins')).toBe('0')
+    expect(value('Today’s check-outs')).toBe('0')
+    expect(value('Pending payments')).toBe('—')
   })
 
   it.each<[Role, boolean, boolean]>([

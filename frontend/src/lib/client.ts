@@ -99,6 +99,81 @@ export interface AuditEntry {
   created_at: string
 }
 
+export type BookingSource =
+  | 'airbnb'
+  | 'makemytrip'
+  | 'booking_com'
+  | 'agoda'
+  | 'goibibo'
+  | 'direct'
+  | 'whatsapp'
+  | 'phone'
+  | 'other'
+export type EntryStatus = 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show'
+
+/** Anything that takes dates: a booking, blocked dates, or an event from an outside calendar. */
+export interface Entry {
+  id: string
+  property_id: string
+  unit_id: string
+  kind: 'booking' | 'block' | 'import'
+  status: EntryStatus
+  start_date: string
+  /** The day the guest leaves; that night is free. */
+  end_date: string
+  reference: string | null
+  guest_name: string | null
+  guest_phone: string | null
+  guests_count: number | null
+  source: BookingSource | null
+  total_amount: string | null
+  notes: string | null
+  reason: string | null
+  overlapping: boolean
+  alert: 'overlap' | 'removed_at_source' | 'dates_changed' | null
+  alert_dismissed: boolean
+}
+
+export interface CalendarPage {
+  start: string
+  end: string
+  entries: Entry[]
+}
+
+export interface BookingsPage {
+  bookings: Entry[]
+  more: boolean
+}
+
+export interface BookingsSummary {
+  arrivals: Entry[]
+  departures: Entry[]
+  open_bookings: number
+}
+
+export interface CalendarAlert {
+  entry: Entry
+  clashes: Entry[]
+  external_start: string | null
+  external_end: string | null
+}
+
+export interface Feed {
+  id: string
+  source: BookingSource
+  host: string
+  last_attempt_at: string | null
+  last_success_at: string | null
+  last_error: string | null
+}
+
+export interface UnitIcal {
+  export_url: string
+  reachable: boolean
+  sync_minutes: number
+  feeds: Feed[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {

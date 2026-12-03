@@ -11,14 +11,24 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useWorkspace } from '../../app/workspace'
-import { type AuditEntry, type Property, type Unit, type UnitStatus } from '../../lib/client'
+import {
+  type AuditEntry,
+  type BookingsSummary,
+  type CalendarAlert,
+  type Entry,
+  type Property,
+  type Unit,
+  type UnitStatus,
+} from '../../lib/client'
 import { useLoad, useUnits } from '../../lib/hooks'
-import { propertyHref } from '../../lib/router'
+import { bookingHref, propertyHref } from '../../lib/router'
 import { Avatar, Card, EmptyState, ErrorNote, PageHeader, Skeleton } from '../../ui/Layout'
 import { actionLabel, formatTime } from '../activity/describe'
+import { Conflicts } from '../bookings/Conflicts'
+import { showNights, SOURCE_LABEL } from '../bookings/format'
 import { count, options, STATUS_LABEL, STATUS_TONE } from '../properties/format'
 
-const BOOKINGS_LATER = 'Starts with bookings'
+const UNDATED = 'By each property’s own date'
 
 function greeting(now: Date): string {
   const hour = now.getHours()
@@ -31,8 +41,11 @@ export function Overview() {
   const loaded = useUnits(active?.map((p) => p.id))
   const units = loaded.data?.filter((u) => u.is_active)
   const having = (status: UnitStatus) => units?.filter((u) => u.status === status).length
+  const summary = useLoad<BookingsSummary>('/bookings/summary')
+  const alerts = useLoad<CalendarAlert[]>('/conflicts')
+  const stays = summary.data
   const [now] = useState(() => new Date())
-  const problem = error ?? loaded.error
+  const problem = error ?? loaded.error ?? summary.error
 
   return (
     <>
@@ -50,9 +63,20 @@ export function Overview() {
         </p>
       </PageHeader>
       <ErrorNote text={problem} />
+      <Conflicts
+        alerts={alerts.data}
+        error={alerts.error}
+        units={units}
+        onChanged={alerts.reload}
+      />
       <dl className="grid-kpi">
-        <Kpi icon={LogIn} label="Today’s check-ins" note={BOOKINGS_LATER} />
-        <Kpi icon={LogOut} label="Today’s check-outs" note={BOOKINGS_LATER} />
+        <Kpi icon={LogIn} label="Today’s check-ins" value={stays?.arrivals.length} note={UNDATED} />
+        <Kpi
+          icon={LogOut}
+          label="Today’s check-outs"
+          value={stays?.departures.length}
+          note={UNDATED}
+        />
         <Kpi
           icon={BedDouble}
           label="Occupied units"
@@ -65,8 +89,13 @@ export function Overview() {
           value={having('vacant_ready')}
           note="Vacant and ready"
         />
-        <Kpi icon={CalendarCheck} label="Total bookings" note={BOOKINGS_LATER} />
-        <Kpi icon={Wallet} label="Pending payments" note={BOOKINGS_LATER} />
+        <Kpi
+          icon={CalendarCheck}
+          label="Open bookings"
+          value={stays?.open_bookings}
+          note="Not ended yet"
+        />
+        <Kpi icon={Wallet} label="Pending payments" note="Starts with payments" />
       </dl>
       <div className="grid-2">
         <Card title="Occupancy overview" subtitle="From the status staff set on each unit">
@@ -81,12 +110,22 @@ export function Overview() {
         </Card>
       </div>
       <div className="grid-3">
-        <Later icon={LogIn} title="Today’s arrivals">
-          Arrivals will appear here once bookings are available.
-        </Later>
-        <Later icon={LogOut} title="Today’s departures">
-          Departures will appear here once bookings are available.
-        </Later>
+        <Stays
+          icon={LogIn}
+          title="Today’s arrivals"
+          none="No arrivals today"
+          entries={stays?.arrivals}
+          failed={!!summary.error}
+          units={units}
+        />
+        <Stays
+          icon={LogOut}
+          title="Today’s departures"
+          none="No departures today"
+          entries={stays?.departures}
+          failed={!!summary.error}
+          units={units}
+        />
         <Later icon={ClipboardList} title="Pending tasks">
           Tasks will appear here once task management is available.
         </Later>
@@ -132,6 +171,46 @@ function Loading({
 }) {
   if (done) return children
   return failed ? <p className="secondary">Could not load this.</p> : <Skeleton />
+}
+
+function Stays({
+  icon,
+  title,
+  none,
+  entries,
+  failed,
+  units,
+}: {
+  icon: LucideIcon
+  title: string
+  none: string
+  entries?: Entry[]
+  failed: boolean
+  units?: Unit[]
+}) {
+  return (
+    <Card title={title}>
+      <Loading done={!!entries} failed={failed}>
+        {entries?.length === 0 && <EmptyState icon={icon} title={none} compact />}
+        <ul className="list">
+          {entries?.map((e) => (
+            <li key={e.id}>
+              <a href={bookingHref(e.id)}>{e.guest_name}</a>
+              <span className="hint block">
+                {[
+                  units?.find((u) => u.id === e.unit_id)?.name,
+                  showNights(e),
+                  SOURCE_LABEL[e.source ?? 'other'],
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Loading>
+    </Card>
+  )
 }
 
 function Later({
