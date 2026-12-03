@@ -422,7 +422,7 @@ def test_search_by_name_phone_and_reference(a: Tenant, sign_in: SignIn) -> None:
     assert found("%") == {one["id"]}  # only the name that holds a real percent sign
     for nothing in ("zzz", "'; drop table units;--"):
         assert found(nothing) == set()
-    assert found(" ") == {one["id"]}  # same as an empty search: the upcoming list
+    assert found("\x00") == {one["id"]}  # same as an empty search: the upcoming list
     assert found("_") == set()
 
 
