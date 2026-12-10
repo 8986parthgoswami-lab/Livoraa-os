@@ -9,7 +9,9 @@ import {
   type Property,
   type Unit,
 } from '../../lib/client'
-import { useAction, useLoad, useUnits } from '../../lib/hooks'
+import { useAction, useLoad, useReloadOn, useUnits } from '../../lib/hooks'
+import { useQuick } from '../quick/context'
+import { ENTRIES_CHANGED } from '../quick/remember'
 import { bookingHref } from '../../lib/router'
 import { Button, IconButton } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -40,7 +42,6 @@ function subscribe(onChange: () => void) {
 const isNarrow = () => window.matchMedia?.(NARROW).matches ?? false
 
 type Open =
-  | { kind: 'new'; place: Place }
   | { kind: 'convert'; entry: Entry }
   | { kind: 'block'; entry?: Entry }
   | { kind: 'look'; entry: Entry }
@@ -57,6 +58,9 @@ export function Calendar() {
   const entries = useLoad<CalendarPage>(`/calendar?start=${start}&days=${days}`)
   const alerts = useLoad<CalendarAlert[]>('/conflicts')
   const [open, setOpen] = useState<Open>()
+  const quick = useQuick()
+  useReloadOn(ENTRIES_CHANGED, entries.reload)
+  useReloadOn(ENTRIES_CHANGED, alerts.reload)
 
   const shown = active?.filter((p) => !propertyId || p.id === propertyId)
   const problem = error ?? units.error ?? entries.error
@@ -80,7 +84,7 @@ export function Calendar() {
             variant="primary"
             icon={Plus}
             disabled={!ready}
-            onClick={() => setOpen({ kind: 'new', place: { propertyId: propertyId || undefined } })}
+            onClick={() => quick.open('booking', { propertyId: propertyId || undefined })}
           >
             New booking
           </Button>
@@ -134,7 +138,7 @@ export function Calendar() {
             days={days}
             today={today}
             canAdd={can('booking.create')}
-            onAdd={(place) => setOpen({ kind: 'new', place })}
+            onAdd={(place) => quick.open('booking', place)}
             onOpen={(entry) => setOpen({ kind: 'look', entry })}
           />
         ) : (
@@ -144,12 +148,11 @@ export function Calendar() {
       <Legend />
       {open && ready && (
         <>
-          {(open.kind === 'new' || open.kind === 'convert') && (
+          {open.kind === 'convert' && (
             <BookingForm
               properties={active}
               units={units.data ?? []}
-              place={open.kind === 'new' ? open.place : undefined}
-              fromImport={open.kind === 'convert' ? open.entry : undefined}
+              fromImport={open.entry}
               onClose={close}
               onSaved={saved}
             />

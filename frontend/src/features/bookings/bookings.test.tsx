@@ -82,6 +82,14 @@ function signedIn(role: Role, more: Record<string, Reply> = {}, entries = [entry
   return calls
 }
 
+/** Unit 101 is free tonight. */
+const FREE: Record<string, Reply> = {
+  [`GET /api/availability?property_id=p1&start=${TODAY}&end=${addDays(TODAY, 1)}`]: [
+    200,
+    [{ id: 'u1' }],
+  ],
+}
+
 const open = (hash: string) => {
   window.history.replaceState(null, '', hash)
   render(<App />)
@@ -107,22 +115,24 @@ describe('dates', () => {
 
 describe('calendar', () => {
   it('shows bookings and opens a new booking from a free night', async () => {
-    const calls = signedIn('reception', { 'POST /api/bookings': [201, entry()] })
+    const calls = signedIn('reception', { 'POST /api/bookings': [201, entry()], ...FREE })
     open('#/calendar')
     const bar = await screen.findByRole('link', { name: /101: Test Guest/ })
     expect(bar).toHaveAttribute('href', '#/bookings/b1')
     // Two nights are taken; the check-out day is free again.
     expect(screen.getAllByRole('button', { name: /101, .* free/ })).toHaveLength(12)
     await userEvent.click(screen.getAllByRole('button', { name: /101, .* free/ })[0])
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByLabelText('Check-in')).toHaveValue(TODAY)
-    expect(within(dialog).getByLabelText('Check-out')).toHaveValue(addDays(TODAY, 1))
-    expect(within(dialog).getByLabelText('Unit')).toHaveValue('u1')
+    const dialog = await screen.findByRole('dialog', { name: 'New booking' })
+    expect(within(dialog).getByRole('radio', { name: /Today/ })).toBeChecked()
+    expect(within(dialog).getByText('1 night')).toBeInTheDocument()
+    expect(await within(dialog).findByRole('radio', { name: /101/ })).toBeChecked()
     await userEvent.type(within(dialog).getByLabelText('Guest name'), 'Asha')
+    await userEvent.click(within(dialog).getByText('More details'))
+    await userEvent.clear(within(dialog).getByLabelText('Number of guests'))
     await userEvent.type(within(dialog).getByLabelText('Number of guests'), '3')
     expect(dialog).toHaveTextContent('101 is set up for 2 guests')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add booking' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save booking' }))
+    expect(await within(dialog).findByText('Booking LV-1001 added')).toBeInTheDocument()
     expect(sent(calls, 'POST /api/bookings')).toEqual({
       property_id: 'p1',
       unit_id: 'u1',
@@ -131,20 +141,21 @@ describe('calendar', () => {
       guest_name: 'Asha',
       guests_count: 3,
       source: 'direct',
-      import_id: null,
+      // The unit's usual price for one night, filled in for the person to check.
+      total_amount: '2500',
     })
   })
 
   it('shows what is in the way when dates are taken', async () => {
     const clash = 'These dates overlap booking LV-1001 (Test Guest).'
-    signedIn('owner', { 'POST /api/bookings': [409, { detail: clash }] })
+    signedIn('owner', { 'POST /api/bookings': [409, { detail: clash }], ...FREE })
     open('#/calendar')
     await screen.findByRole('link', { name: /Test Guest/ })
     await userEvent.click(screen.getAllByRole('button', { name: /101, .* free/ })[0])
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('dialog', { name: 'New booking' })
+    expect(await within(dialog).findByRole('radio', { name: /101/ })).toBeChecked()
     await userEvent.type(within(dialog).getByLabelText('Guest name'), 'Asha')
-    await userEvent.type(within(dialog).getByLabelText('Number of guests'), '1')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add booking' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save booking' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(clash)
   })
 

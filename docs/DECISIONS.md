@@ -114,3 +114,15 @@
 - **iCal import:** read about every 20 minutes while the API runs. A failed or unreadable calendar keeps the old dates. A clash is stored as a flagged double booking; it never removes the booking that came first. Repeating events are refused. Links must be public HTTPS; private network addresses are refused. Links are never shown again or logged.
 - **iCal export:** dates only, and only LIVORAA's own bookings and blocks. Airbnb and Booking.com should therefore also be linked to each other directly.
 - **Later:** check-in and check-out (Milestone 4), payments (Milestone 5).
+
+## Milestone 4A decisions (2026-12-10)
+- **Scope:** owner asked for Milestone 4A only; vouchers not started. Payments, expenses and vouchers stay out of Quick Actions until built (no placeholders).
+- **Phone navigation:** below 900 px a bottom tab bar (Home, Calendar, +, Bookings, More) replaces the old menu button; More opens the existing menu. Tasks joins when built.
+- **One booking form for new bookings:** Quick Add Booking is used from the + tab, Overview, Bookings and Calendar (including tapping a free day). The older form remains for editing a booking and for turning an outside calendar event into a booking.
+- **Quick Add Booking:** check-in Today/Tomorrow/Other date plus a nights counter; units shown as chips, booked ones disabled; total prefilled as usual price × nights and never replaced once typed; guest count (default 2, at most the unit's capacity) and notes folded under More details. The database still decides overlaps.
+- **Remembered choices** (property, unit, source) are kept in the browser on this device, per person. Never guest details or money. Lost if storage is cleared; that only removes defaults.
+- **Service worker** keeps the app's own built files for speed. It never stores API answers; offline mode remains excluded. Pages load from the network first, so a new version shows at once.
+- **New free tool:** `@playwright/test` 1.65.1 (Apache-2.0, dev only). Chromium tests use the installed Edge; WebKit was downloaded once (Microsoft CDN).
+- **Known limit:** on phones the 7-day calendar grid (PRD 3.3) has day cells 38–47 points wide (48 tall), below the 48-point target. Kept for the PRD's 7-day view; the date can be changed in the booking form.
+- **Voucher template:** received as `docs/refrence/livoraa-voucher-template.webp.jpeg` (folder misspelled, JPEG despite the name). Owner confirmed (2026-12-10) the guest name on it is fictional sample content. Still kept out of the 4A commit: it is not part of 4A, and its photo and logo are not yet approved as project assets. To be renamed and reviewed in 4C.
+- **iPhone testing over plain home Wi-Fi** (no HTTPS) is the first step; HTTPS and certificates are not set up until the owner asks.

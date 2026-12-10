@@ -90,6 +90,76 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 
 Without `TEST_DATABASE_URL`, all database tests, including the isolation tests, show as **skipped**, not passed.
 
+### Browser tests at phone, tablet and desktop sizes
+
+Playwright drives the built app against the real API and the **test** database
+(`livoraa_os_test`), with fake data only. Sizes: iPhone SE, iPhone 17, iPhone 17 Pro Max, small
+Android, iPad and desktop. The tests count taps for each workflow and print them as `[metric]` lines.
+
+```powershell
+# Once: download Playwright's WebKit (about 100 MB). Chromium tests use the Edge already installed.
+cd frontend; pnpm exec playwright install webkit; cd ..
+
+powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1                              # all sizes
+powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1 --project=iphone-17-pro-max  # one size
+```
+
+The script refuses to run unless the database name ends in `_test`. Each run adds new fake
+businesses to the test database; the integration tests clear it again. Playwright's WebKit is close
+to Safari but **is not an iPhone**. Real iPhone checks are in section 8.
+
+## 8. Test on your iPhone
+
+### Install LIVORAA on the Home Screen
+
+1. Open the app in **Safari** (not inside WhatsApp or another app's browser).
+2. Tap **Share** (the square with an arrow) › scroll down › **Add to Home Screen** › **Add**.
+3. Open LIVORAA from the new icon and **sign in again**. The Home Screen app does not share
+   Safari's sign-in.
+
+The same steps are shown in the app under **Settings › Install on this phone**, together with the
+screen size the phone reports. On an iPhone 17 Pro Max it should read **440 × 956 points, 3×
+pixels**. Please tell us if yours differs.
+
+### iPhone limits to know
+
+- iPhone has no Install button. Installing is always done by hand through Share.
+- Installing and (later) sharing files only work over **HTTPS**. On your home Wi-Fi the address
+  `http://192.168.x.x:5173` will open the app but **cannot be installed**.
+- The installed app keeps only the app's own files, for speed. Bookings and guest details are never
+  stored on the phone; without a connection the app says it cannot reach the server.
+- iOS may clear those files if the app is unused for weeks. The next start is then slower; nothing
+  is lost.
+
+### HTTPS on your home Wi-Fi (optional, for install testing before the app is hosted)
+
+This uses `mkcert`, a free tool that makes a certificate your own devices trust. **Installing its
+root certificate changes what this PC and your iPhone trust**, so only do this on your own devices,
+and remove it when testing is finished (`mkcert -uninstall`, and delete the profile on the iPhone).
+
+1. Install mkcert (for example `winget install FiloSottile.mkcert`), then run `mkcert -install`.
+2. Find this PC's Wi-Fi address: `ipconfig` › "IPv4 Address", e.g. `192.168.1.20`.
+3. Make a certificate for it:
+   ```powershell
+   mkdir $HOME\livoraa-certs; cd $HOME\livoraa-certs
+   mkcert -cert-file dev.pem -key-file dev-key.pem 192.168.1.20 localhost 127.0.0.1
+   ```
+4. In `frontend\.env.local` (never committed) add, with your own paths:
+   ```
+   DEV_HOST=0.0.0.0
+   DEV_HTTPS_CERT=C:/Users/<you>/livoraa-certs/dev.pem
+   DEV_HTTPS_KEY=C:/Users/<you>/livoraa-certs/dev-key.pem
+   ```
+5. On the iPhone, install the root certificate: run `mkcert -CAROOT`, send `rootCA.pem` from that
+   folder to the iPhone (AirDrop or e-mail), open it, then Settings › General › VPN & Device
+   Management › install, and Settings › General › About › Certificate Trust Settings › turn it on.
+6. Restart `scripts\dev-frontend.ps1` and open `https://192.168.1.20:5173` in Safari on the iPhone.
+
+`DEV_HOST=0.0.0.0` makes the app reachable by every device on the same Wi-Fi. Sign-in is still
+required, but use it only on your own home network, and remove the three lines afterwards. The
+service worker only runs in a production build (`pnpm build` then `pnpm preview`, which uses the
+same settings on port 4173).
+
 ## 6. Migrations
 
 ```powershell

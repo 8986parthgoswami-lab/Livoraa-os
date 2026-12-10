@@ -20,7 +20,9 @@ import {
   type Unit,
   type UnitStatus,
 } from '../../lib/client'
-import { useLoad, useUnits } from '../../lib/hooks'
+import { useLoad, useReloadOn, useUnits } from '../../lib/hooks'
+import { QuickRow } from '../quick/QuickActions'
+import { ENTRIES_CHANGED } from '../quick/remember'
 import { bookingHref, propertyHref } from '../../lib/router'
 import { Avatar, Card, EmptyState, ErrorNote, PageHeader, Skeleton } from '../../ui/Layout'
 import { actionLabel, formatTime } from '../activity/describe'
@@ -43,6 +45,8 @@ export function Overview() {
   const having = (status: UnitStatus) => units?.filter((u) => u.status === status).length
   const summary = useLoad<BookingsSummary>('/bookings/summary')
   const alerts = useLoad<CalendarAlert[]>('/conflicts')
+  useReloadOn(ENTRIES_CHANGED, summary.reload)
+  useReloadOn(ENTRIES_CHANGED, alerts.reload)
   const stays = summary.data
   const [now] = useState(() => new Date())
   const problem = error ?? loaded.error ?? summary.error
@@ -62,6 +66,7 @@ export function Overview() {
           })}
         </p>
       </PageHeader>
+      <QuickRow />
       <ErrorNote text={problem} />
       <Conflicts
         alerts={alerts.data}

@@ -5,8 +5,9 @@
 Mobile-first, multi-tenant hospitality operating system for Indian hotels, homestays, serviced
 apartments, Airbnb operators and property managers. First pilot: Livoraa Stays.
 
-**Status:** Milestones 1–3 built (owner review pending): sign-in, roles, team, cities,
-properties, units, photos, QR codes, activity log, bookings, calendar and iCal links.
+**Status:** Milestones 1–3 and 4A built (owner review pending): sign-in, roles, team, cities,
+properties, units, photos, QR codes, activity log, bookings, calendar, iCal links, phone tab bar,
+Quick Actions, one-screen Quick Add Booking and installable app (PWA).
 Guests, finance and tasks are **not built yet**. See `docs/BUILD_PLAN.md` for the sequence.
 
 ## Repository layout
@@ -31,6 +32,7 @@ docker compose up -d db
 powershell -ExecutionPolicy Bypass -File scripts\dev-backend.ps1
 powershell -ExecutionPolicy Bypass -File scripts\dev-frontend.ps1
 powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1   # browser tests at phone/desktop sizes
 ```
 
 ## Key documents

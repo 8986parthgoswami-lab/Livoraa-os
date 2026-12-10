@@ -4,7 +4,6 @@ import {
   Check,
   ChevronsUpDown,
   LogOut,
-  Menu as MenuIcon,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -17,6 +16,7 @@ import { Dialog } from '../ui/Dialog'
 import { Avatar, Breadcrumbs, ErrorNote, type Crumb } from '../ui/Layout'
 import { Menu } from '../ui/Menu'
 import type { NavItem, Section } from './nav'
+import { TabBar } from './TabBar'
 import { useWorkspace } from './workspace'
 
 const COLLAPSED = 'livoraa:sidebar-collapsed'
@@ -214,12 +214,6 @@ export function Shell({
       )}
       <div className="column">
         <header className="topbar">
-          <IconButton
-            label="Open menu"
-            icon={MenuIcon}
-            className="only-mobile"
-            onClick={() => setDrawerPath(path)}
-          />
           <Breadcrumbs items={crumbs} />
           <Menu label="Profile menu" trigger={<Avatar name={me.full_name} />}>
             <div className="menu-info">
@@ -248,6 +242,7 @@ export function Shell({
           {children}
         </main>
       </div>
+      <TabBar {...nav} onMore={() => setDrawerPath(path)} />
     </div>
   )
 }

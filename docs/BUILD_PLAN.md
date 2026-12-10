@@ -21,6 +21,18 @@ Create/edit/cancel, source tracking, history, master calendar, date blocking, av
 
 **Status:** built and tested; owner review pending. Real Airbnb/Booking.com links not yet tried.
 
+## 4A — Mobile shell, PWA and Quick Add Booking (added 2026-12-10)
+From the owner's additional requirements (mobile, vouchers, 2–3 minute daily operations); see
+`docs/PROPOSAL_MOBILE_VOUCHERS_QUICK_OPS.md`. Bottom tab bar on phones, Quick Actions (Add booking,
+Block dates), one-screen Quick Add Booking, installable app (icons, iPhone tags, service worker for
+app files only), install help, HTTPS option for phone testing, Playwright browser tests with tap counts.
+**Acceptance:** booking in ≤ 8 taps (not counting typing) at 360–440 px; no sideways scrolling; installs on the owner's iPhone.
+
+**Status:** built and tested in browsers; owner's real-iPhone check pending. No database change.
+
+**Proposed next, awaiting owner approval:** 4B payments, expenses and today's money; 4C booking
+vouchers (template received 2026-12-10, field sign-off first); 4D the Guests milestone below.
+
 ## 4 — Guests and stay workflow
 Guest profile matching by phone, stay history, notes, preferences, secure ID upload, check-in/check-out and event-driven unit status.
 

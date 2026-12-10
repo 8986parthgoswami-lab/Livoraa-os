@@ -1,6 +1,6 @@
 import type { BookingSource, Entry, EntryStatus } from '../../lib/client'
 import type { Tone } from '../../ui/Layout'
-import { count } from '../properties/format'
+import { count, indianPhoneProblem } from '../properties/format'
 
 export const SOURCE_LABEL: Record<BookingSource, string> = {
   direct: 'Direct',
@@ -82,4 +82,9 @@ export function barTone(e: Entry): string {
   if (e.source === 'airbnb') return 'airbnb'
   if (e.source === 'direct' || e.source === 'whatsapp' || e.source === 'phone') return 'direct'
   return e.source === 'other' ? 'other' : 'ota'
+}
+
+/** Guests may come from abroad, so any number with a country code is fine. */
+export function guestPhoneProblem(text: string): string {
+  return /^\+[1-9]\d{7,14}$/.test(text.replace(/[\s\-()]/g, '')) ? '' : indianPhoneProblem(text)
 }

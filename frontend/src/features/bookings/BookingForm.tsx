@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { useWorkspace } from '../../app/workspace'
 import { api, type BookingSource, type Entry, type Property, type Unit } from '../../lib/client'
@@ -8,33 +8,14 @@ import { Dialog } from '../../ui/Dialog'
 import { SelectField, TextField } from '../../ui/Field'
 import { ErrorNote } from '../../ui/Layout'
 import { useToast } from '../../ui/toast'
-import { changedFields, count, indianPhoneProblem, options, rupees } from '../properties/format'
-import { addDays, isDay, nightsBetween, SOURCE_LABEL } from './format'
+import { changedFields, count, options, rupees } from '../properties/format'
+import { addDays, guestPhoneProblem, isDay, nightsBetween, SOURCE_LABEL } from './format'
+import { useFree } from './useFree'
 
 export interface Place {
   propertyId?: string
   unitId?: string
   start?: string
-}
-
-/** Which of a property's units have these nights free. Undefined until known. */
-function useFree(propertyId: string, start: string, end: string) {
-  const valid = propertyId !== '' && isDay(start) && isDay(end) && end > start
-  const key = valid ? `property_id=${propertyId}&start=${start}&end=${end}` : ''
-  const [found, setFound] = useState<{ key: string; ids: string[] }>()
-  useEffect(() => {
-    if (!key) return
-    let cancelled = false
-    api<{ id: string }[]>('GET', `/availability?${key}`).then(
-      (units) => !cancelled && setFound({ key, ids: units.map((u) => u.id) }),
-      // Only a hint: saving checks the dates again.
-      () => undefined,
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [key])
-  return found && found.key === key ? found.ids : undefined
 }
 
 export function UnitAndDates({
@@ -281,11 +262,6 @@ export function BookingForm({
       </form>
     </Dialog>
   )
-}
-
-/** Guests may come from abroad, so any number with a country code is fine. */
-function guestPhoneProblem(text: string): string {
-  return /^\+[1-9]\d{7,14}$/.test(text.replace(/[\s\-()]/g, '')) ? '' : indianPhoneProblem(text)
 }
 
 export function BlockForm({

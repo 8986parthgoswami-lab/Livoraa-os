@@ -101,6 +101,8 @@ export function TextField({
   placeholder?: string
   autoComplete?: string
   autoCapitalize?: string
+  /** The label of the phone keyboard's Enter key. */
+  enterKeyHint?: 'next' | 'done' | 'go' | 'search' | 'send'
   hint?: ReactNode
   /** Returns what is wrong with the value, or an empty string. Blocks saving, like `required`. */
   check?: (value: string) => string

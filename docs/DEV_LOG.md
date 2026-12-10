@@ -207,3 +207,29 @@
 **Limits:** iCal is not instant, so a double sale between two reads is flagged, not prevented. An event that Airbnb lists under "Airbnb (Not available)" is skipped only when LIVORAA already holds every night of it.
 
 **Next:** owner review. Milestone 4 has not been started.
+
+## 2026-12-10 — Proposal: mobile, vouchers, 2–3 minute operations
+**Written:** `docs/PROPOSAL_MOBILE_VOUCHERS_QUICK_OPS.md` (inspection, design, data changes, milestone order 4A–4D, tests, owner decisions D1–D8). No code changed.
+**Found:** the only voucher file on the computer was a Goibibo host voucher with a real guest's details; not used as a template and not copied into the project. The owner then supplied the Livoraa template (`docs/refrence/`, see DECISIONS).
+
+## 2026-12-10 — Milestone 4A: mobile shell, PWA and Quick Add Booking
+**Scope:** owner asked for 4A only; vouchers not started. **Acceptance:** booking in ≤ 8 taps at 360–440 px, no sideways scrolling, installable on iPhone.
+
+**Built (frontend only, no API, database or permission change):** bottom tab bar below 900 px; Quick Actions sheet and Overview row (Add booking, Block dates); one-screen Quick Add Booking with chips, nights counter, free-unit check, price prefill, remembered choices and a success screen; screens refresh after a save without reloading; PNG app icons, iPhone tags, manifest, service worker (app files only); Settings › Install on this phone; optional HTTPS dev server; Playwright browser tests (`scripts/e2e.ps1`, seed `backend/tests/e2e_seed.py`, test database only).
+
+**Verified:**
+- `scripts/check.ps1` with the test database: backend **304 passed**, frontend **86 passed** (10 new, 3 updated for the new form and tab bar), 0 failed; format, lint, types, build passed.
+- `scripts/e2e.ps1`: **93 passed, 9 skipped, 0 failed** at 375×667, 402×874, 440×956 (WebKit), 360×800 (Edge, mobile), 768×1024 (WebKit) and 1440×900 (Edge). Skipped by design: service-worker check in WebKit (4), slow-4G timing except on small Android (5).
+- Taps (not counting typing): first booking 7 on phones and iPad, 6 on desktop; second booking with remembered property 6 (desktop 5); reception with one property 5 (desktop 4). Script time 0.8–1.6 s, which is machine speed, not human time.
+- Overview with figures on simulated slow 4G (1.6 Mbit/s, 150 ms), cold cache: 1.4 s (target < 3 s).
+- The server refused a second booking of the same unit and night (409).
+- One rule broken on purpose: chips at 40 px were caught (16 targets reported).
+- HTTPS dev mode served the app over HTTPS with a throwaway certificate (deleted).
+
+**Mistakes made and fixed:** several test-script errors on the first runs (wrong labels, a clash test that only sent an empty form, remembered choices tested across separate browser sessions, a regular expression that lost its backslash). A no-op assertion was written and removed before the final runs. `tsconfig.node.json` briefly had Windows line endings after a restore.
+
+**Not verified:** a real iPhone or Android phone, Safari itself, the on-screen keyboard over the Save bar, installing to the Home Screen, screen readers. Owner checklist: `docs/MANUAL_CHECKS_4A.md`.
+
+**Limits:** calendar day cells on phones are 38–47 points wide (target 48); remembered choices are per device; the service worker does not run under Playwright's WebKit on Windows; no update banner (a new version shows on the next launch).
+
+**Next:** owner review and iPhone checklist; decisions on 4B–4D (proposal section 9). Voucher template not committed pending confirmation that the guest name on it is fictional.

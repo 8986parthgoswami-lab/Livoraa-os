@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import { CalendarCheck, Plus, SearchX } from 'lucide-react'
 import { useWorkspace } from '../../app/workspace'
 import type { BookingsPage, Entry } from '../../lib/client'
-import { useLoad, useUnits } from '../../lib/hooks'
+import { useLoad, useReloadOn, useUnits } from '../../lib/hooks'
+import { useQuick } from '../quick/context'
+import { ENTRIES_CHANGED } from '../quick/remember'
 import { bookingHref } from '../../lib/router'
 import { Button } from '../../ui/Button'
 import { SearchField, SelectField } from '../../ui/Field'
 import { Badge, Card, EmptyState, ErrorNote, PageHeader, Skeleton } from '../../ui/Layout'
 import { Table, type Column } from '../../ui/Table'
 import { rupees } from '../properties/format'
-import { BookingForm } from './BookingForm'
 import { BOOKING_STATUS, BOOKING_TONE, showDay, showNights, SOURCE_LABEL } from './format'
 
 const TABS = [
@@ -28,7 +29,7 @@ export function Bookings() {
   const [query, setQuery] = useState('')
   const [propertyId, setPropertyId] = useState('')
   const [offset, setOffset] = useState(0)
-  const [adding, setAdding] = useState(false)
+  const quick = useQuick()
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -42,6 +43,7 @@ export function Bookings() {
   if (query) params.set('q', query)
   if (propertyId) params.set('property_id', propertyId)
   const page = useLoad<BookingsPage>(`/bookings?${params}`)
+  useReloadOn(ENTRIES_CHANGED, page.reload)
   const problem = error ?? units.error ?? page.error
   const property = (e: Entry) => properties?.find((p) => p.id === e.property_id)?.name
   const unit = (e: Entry) => units.data?.find((u) => u.id === e.unit_id)?.name
@@ -95,8 +97,8 @@ export function Bookings() {
           <Button
             variant="primary"
             icon={Plus}
-            disabled={!properties || !units.data}
-            onClick={() => setAdding(true)}
+            disabled={!properties}
+            onClick={() => quick.open('booking')}
           >
             New booking
           </Button>
@@ -168,17 +170,6 @@ export function Bookings() {
             Next
           </Button>
         </div>
-      )}
-      {adding && properties && units.data && (
-        <BookingForm
-          properties={properties}
-          units={units.data}
-          onClose={() => setAdding(false)}
-          onSaved={(saved) => {
-            setAdding(false)
-            window.location.hash = bookingHref(saved.id)
-          }}
-        />
       )}
     </>
   )

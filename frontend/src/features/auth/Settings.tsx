@@ -3,13 +3,14 @@ import { useWorkspace } from '../../app/workspace'
 import { ROLE_LABEL } from '../../lib/client'
 import { Button } from '../../ui/Button'
 import { Avatar, Card, Fact, PageHeader } from '../../ui/Layout'
+import { InstallHelp } from '../install/InstallHelp'
 import { ChangePassword } from './ChangePassword'
 
 export function Settings({ signOut }: { signOut: { busy: boolean; run: () => void } }) {
   const { me, can, properties } = useWorkspace()
   return (
     <>
-      <PageHeader title="Settings" subtitle="Your account and password." />
+      <PageHeader title="Settings" subtitle="Your account, password and this device." />
       <div className="grid-2">
         <Card title="Your account">
           <div className="person">
@@ -34,6 +35,7 @@ export function Settings({ signOut }: { signOut: { busy: boolean; run: () => voi
           </div>
         </Card>
         <ChangePassword role={me.role} />
+        <InstallHelp />
       </div>
     </>
   )

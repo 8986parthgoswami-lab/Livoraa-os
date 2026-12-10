@@ -10,6 +10,7 @@ import { BookingDetail } from './features/bookings/BookingDetail'
 import { Bookings } from './features/bookings/Bookings'
 import { Calendar } from './features/bookings/Calendar'
 import { Overview } from './features/overview/Overview'
+import { QuickHost } from './features/quick/QuickActions'
 import { Properties } from './features/properties/Properties'
 import { PropertyDetail } from './features/properties/PropertyDetail'
 import { Units } from './features/properties/Units'
@@ -212,43 +213,47 @@ function Workplace({
 
   return (
     <WorkspaceContext value={workspace}>
-      <Shell
-        items={items}
-        section={section}
-        propertyId={propertyId}
-        crumbs={crumbs}
-        path={path}
-        signOut={signOut}
-      >
-        {section === 'overview' && <Overview />}
-        {section === 'calendar' && <Calendar />}
-        {section === 'bookings' && !bookingId && <Bookings />}
-        {bookingId && <BookingDetail key={bookingId} id={bookingId} />}
-        {section === 'properties' && !propertyId && <Properties />}
-        {section === 'properties' && propertyId && property && (
-          <PropertyDetail
-            key={property.id}
-            property={property}
-            unitId={unitId}
-            onUnitName={setUnitName}
-          />
-        )}
-        {section === 'properties' && propertyId && !property && (
-          <Card>
-            {workspace.error ? (
-              <ErrorNote text={workspace.error} />
-            ) : properties.data ? (
-              <NotFound what="property" href="#/properties" back="All properties" />
-            ) : (
-              <Skeleton />
-            )}
-          </Card>
-        )}
-        {section === 'units' && <Units key={query.toString()} status={query.get('status') ?? ''} />}
-        {section === 'team' && <Team />}
-        {section === 'activity' && <Activity />}
-        {section === 'settings' && <Settings signOut={signOut} />}
-      </Shell>
+      <QuickHost>
+        <Shell
+          items={items}
+          section={section}
+          propertyId={propertyId}
+          crumbs={crumbs}
+          path={path}
+          signOut={signOut}
+        >
+          {section === 'overview' && <Overview />}
+          {section === 'calendar' && <Calendar />}
+          {section === 'bookings' && !bookingId && <Bookings />}
+          {bookingId && <BookingDetail key={bookingId} id={bookingId} />}
+          {section === 'properties' && !propertyId && <Properties />}
+          {section === 'properties' && propertyId && property && (
+            <PropertyDetail
+              key={property.id}
+              property={property}
+              unitId={unitId}
+              onUnitName={setUnitName}
+            />
+          )}
+          {section === 'properties' && propertyId && !property && (
+            <Card>
+              {workspace.error ? (
+                <ErrorNote text={workspace.error} />
+              ) : properties.data ? (
+                <NotFound what="property" href="#/properties" back="All properties" />
+              ) : (
+                <Skeleton />
+              )}
+            </Card>
+          )}
+          {section === 'units' && (
+            <Units key={query.toString()} status={query.get('status') ?? ''} />
+          )}
+          {section === 'team' && <Team />}
+          {section === 'activity' && <Activity />}
+          {section === 'settings' && <Settings signOut={signOut} />}
+        </Shell>
+      </QuickHost>
     </WorkspaceContext>
   )
 }

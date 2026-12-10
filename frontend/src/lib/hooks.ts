@@ -68,3 +68,11 @@ export function useAction() {
   }, [])
   return { busy, error, run }
 }
+
+/** Calls `reload` whenever this window event fires, such as a booking saved from Quick Actions. */
+export function useReloadOn(event: string, reload: () => void) {
+  useEffect(() => {
+    window.addEventListener(event, reload)
+    return () => window.removeEventListener(event, reload)
+  }, [event, reload])
+}

@@ -698,7 +698,7 @@ describe('redesigned screens', () => {
   it('opens and closes the phone menu', async () => {
     signedIn('reception')
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }))
     const drawer = within(screen.getByRole('dialog', { name: 'Menu' }))
     expect(drawer.queryByRole('link', { name: 'Team' })).toBeNull()
     await userEvent.click(drawer.getByRole('link', { name: 'Units' }))
