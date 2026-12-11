@@ -1,5 +1,6 @@
 """Typed request/response models. Unknown request fields are rejected."""
 
+import re
 import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -175,6 +176,52 @@ class MeOut(BaseModel):
     business_name: str
     capabilities: list[str]
     must_change_password: bool
+
+
+def _website(value: str) -> str:
+    """A web address as people write it: "www.livoraastays.com" or "https://…/stays"."""
+    if not re.fullmatch(
+        r"(https?://)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(/\S*)?",
+        value,
+        re.IGNORECASE,
+    ):
+        raise ValueError("Enter a web address such as www.example.com")
+    return value
+
+
+Website = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=200), AfterValidator(_website)
+]
+# Stored without the "@"; Instagram allows letters, digits, "." and "_", up to 30 characters.
+Instagram = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, pattern=r"^@?[A-Za-z0-9._]{1,30}$"),
+    AfterValidator(lambda v: v.removeprefix("@")),
+]
+Line = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=_PRINTABLE)
+]
+
+
+class BusinessOut(Out):
+    name: str
+    contact_phone: str | None
+    contact_email: str | None
+    website: str | None
+    instagram: str | None
+    tagline: str | None
+    locations_line: str | None
+
+
+class BusinessPatch(In):
+    """Send null to clear a detail. The business name is not changed here."""
+
+    contact_phone: Phone | None = None
+    contact_email: Email | None = None
+    website: Website | None = None
+    instagram: Instagram | None = None
+    tagline: Short | None = None
+    locations_line: Line | None = None
 
 
 class CityIn(In):

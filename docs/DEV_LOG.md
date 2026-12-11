@@ -262,3 +262,39 @@
 **Not built (later milestones):** receipts/invoices, refunds, bill photos, profit reports, OTA payout expectations.
 
 **Next:** owner review; on approval, fresh backup then `alembic upgrade head` on the live database. 4C not started.
+
+## 2026-12-11 — Milestone 4C (Step 1): booking vouchers; GST invoices removed from scope
+**Scope:** owner asked for vouchers, then (same day) removed GST invoices from the product entirely and asked for Step 1 only: voucher PDF, preview/download/share, Documents section on bookings, searchable vouchers in Money, business brand and contact settings. No invoice code, tables or migrations. The owner's larger restructuring request (owned / part-owned / resale units) was inspected but the proposal is not written yet; it waits.
+
+**Found before building:** no voucher, invoice or PDF code existed (nothing hidden or broken). Business details could not be stored (only a name). Read-only look at the live database: it is already at migration **0005** (this log said 0005 was not applied; a second backup `backups/livoraa_os-20261210-191235.dump` exists, so it was applied after the last entry, outside this log). Live: one business, properties "Avinash one" (units 1010, 504, 604, 802, 906), "Livoraa Stays Ujjain- flagship" (no units), "Livoraa Stays-3 BHk" (inactive); 3 calendar entries, 0 payments, 0 expenses. Nothing was changed.
+
+**Built:**
+- Backend: `app/services/voucher.py` (data from the booking now, ReportLab drawing, Indian ₹ grouping), `GET /api/bookings/{id}/voucher.pdf` (`app/api/documents.py`; `?download=true` for attachment; `no-store`; logged as `voucher.generated`), `GET/PATCH /api/business` (`app/api/business.py`, owner only, logged), booking list `tab=vouchers` with `checkin_from`/`checkin_to`, capability `business.manage`, migration **0006** (six optional columns on `businesses`). Fonts in `app/assets/fonts/` (Inter, Cormorant Garamond; OFL).
+- Frontend: Documents section on the booking page; voucher sheet (`features/documents/`) with preview, Download PDF, Share (system share sheet) or Open PDF where sharing is unavailable; Money › Vouchers tab with search, property and check-in date filters; Settings › Business details (owner); activity labels.
+- Decisions: DECISIONS.md "Milestone 4C". Owner's phone checklist: `docs/MANUAL_CHECKS_4C.md`.
+
+**Verified (test database only):**
+- Backend: ruff, format, mypy clean; pytest **381 passed, 0 failed, 0 skipped** (new `tests/integration/test_vouchers.py` 25 tests, `tests/test_voucher_format.py` 9; new routes added to the every-role / other-business / unassigned-property matrix). Migration up/down/up and `alembic check` clean (`test_database.py`, head now 0006).
+- PDF checks: real PDF (`%PDF-`), one page, text extracted with pypdf shows guest, reference, guests, nights, ₹ amounts, status, address, caretaker, house rules and contact details; map link is a clickable link; updates after an edit and a payment; missing details left off ("To be confirmed" for no amount); unit name, guest phone, notes, check-in instructions, channel and commission never printed; logo printed when uploaded, business name when not; 120-character and Hindi names do not break it; cancelled and no-show → 409; blocks → 404; housekeeping 403; other business 404; signed out 401.
+- Frontend: format, oxlint, tsc, build passed; vitest **109 passed, 0 failed** (new `documents.test.tsx` 11: preview, download name, share sheet with a PDF file, fallback download when refused, closing the sheet, Open PDF without sharing, Android message, error and retry, cancelled booking, Money search and dates, Business details save and hidden for reception).
+- Browser (`scripts/e2e.ps1`, voucher + layout files, one size at a time): android-small (Edge 360 px), iphone-17 (WebKit 402 px), desktop (Edge 1440 px) **48 passed, 0 failed**. The real PDF downloaded through the app at each size; no sideways scrolling; touch targets ≥ 48 on phones.
+
+**Mistakes made and fixed:** letter spacing leaked from spaced labels into later text in the PDF (the PDF text state carries over); the serif's old-style numerals made "1:00" read as "i:oo" (values now in Inter); test dates assumed "today" while the helper counts from 30 days ahead; hard-coded migration head in `test_database.py`; the shared file's type came from the downloaded data instead of the server's header.
+
+**Not verified:** a real iPhone (Safari's PDF viewer, Files, the share sheet, WhatsApp receiving the file), the installed Home Screen app, Android Chrome on a phone, and the actual Share button (the system share sheet is outside the page, so tests stub it). Owner checklist `docs/MANUAL_CHECKS_4C.md`. **Migration 0006 not applied to the live database.**
+
+**Limits:** Hindi characters print as boxes (fonts have no Devanagari); the template's photo and drawn logo are not used (no approved files); on plain HTTP the iPhone gets Open PDF instead of Share.
+
+**Next:** owner review. To use vouchers on the live app: fresh backup, then migration 0006 (needs explicit approval). Then the restructuring proposal.
+
+## 2026-12-11 — Fix: every signed-in screen failed on the live database (4C regression)
+**Symptom:** localhost:5173 showed "Something went wrong" while System Status said API and database were healthy; then the voucher sheet showed the same message.
+**Root cause:** the 4C `Business` model maps six contact columns that only migration 0006 creates. The running dev server (auto-reload) used that code against the live database, still at 0005. Every signed-in request loads the business while checking the session (`app/api/deps.py`), so all of them failed with `UndefinedColumn businesses.contact_phone` (500); the health check does not load it. Reproduced without signing in: a made-up session cookie got 500 instead of 401.
+**Fix:** the six columns are deferred (`app/models/entities.py`): loaded only when the voucher or Business details use them. Sign-in and all other screens no longer depend on migration 0006. New test `tests/test_business_model.py`. After the fix the same request gets 401; read-only check on live confirmed the session query works.
+**Still failing until migration 0006 is applied (owner approval pending):** the voucher (LV-1003 reproduced read-only: `voucher.py:131`, same missing column) and Settings › Business details. Not hidden or faked.
+**Checks:** ruff, format, mypy clean; backend **382 passed** (test database); frontend **109 passed**; production build OK. Live database: read-only queries only, still at 0005, no record changed.
+
+## 2026-12-11 — Commits and checks before migration 0006 (owner request)
+**Commits:** `de7f0b7` Milestone 4B (built in a separate checkout without any 4C code and verified alone: ruff, format, mypy clean; backend 347 passed; frontend 98 passed; tsc, oxlint, build OK). `14c3785` proposal docs and mockups. Then Milestone 4C (this entry's commit). `docs/refrence/` stays out of Git through `.git/info/exclude` (local only; the file is kept).
+**Backup:** `backups/livoraa_os-20261211-082301.dump` (60.4 KB) by `scripts/backup-db.ps1`: restored into a temporary database, row counts equal in all 18 tables. Independent check: restored again into a scratch database; a content checksum of every table identical to live; restored version 0005; scratch database removed.
+**Migration 0006 rehearsed on a scratch copy of that backup:** SQL is six `ALTER TABLE businesses ADD COLUMN … VARCHAR(n)` (nullable) and the version stamp; no UPDATE, DELETE or DROP. After it, only `businesses` (six new empty columns; id, name, is_active, created_at identical) and `alembic_version` differ; the other 16 tables byte-identical to live. Scratch copy removed. **Live database not changed: still 0005.** Applying 0006 to live awaits the owner's approval.

@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Ban, History, IndianRupee, Pencil, SearchX, UserX, X } from 'lucide-react'
+import { Ban, FileText, History, IndianRupee, Pencil, SearchX, UserX, X } from 'lucide-react'
 import { useWorkspace } from '../../app/workspace'
 import { api, type AuditEntry, type BookingMoney, type Entry, type Payment } from '../../lib/client'
 import { useAction, useLoad, useReloadOn, useUnits } from '../../lib/hooks'
 import { useQuick } from '../quick/context'
 import { MONEY_CHANGED } from '../quick/remember'
 import { VoidDialog } from '../money/Money'
+import { VoucherSheet } from '../documents/VoucherSheet'
 import { KIND_LABEL, MODE_LABEL } from '../money/format'
 import { unitHref } from '../../lib/router'
 import { Button } from '../../ui/Button'
@@ -40,7 +41,7 @@ export function BookingDetail({ id }: { id: string }) {
   useReloadOn(MONEY_CHANGED, reloadMoney)
   const quick = useQuick()
   const units = useUnits(properties?.map((p) => p.id))
-  const [open, setOpen] = useState<'edit' | 'cancel'>()
+  const [open, setOpen] = useState<'edit' | 'cancel' | 'voucher'>()
   const { busy, error, run } = useAction()
   const toast = useToast()
   const e = booking.data
@@ -132,6 +133,23 @@ export function BookingDetail({ id }: { id: string }) {
         </p>
       )}
       <MoneyCard money={money.data} error={money.error} />
+      <Card title="Documents">
+        <div className="money-row doc-row">
+          <div>
+            <strong className="block">Booking voucher</strong>
+            <span className="hint">
+              {e.status === 'cancelled' || e.status === 'no_show'
+                ? 'Not available for a cancelled or no-show booking'
+                : 'PDF made from the current booking details'}
+            </span>
+          </div>
+          {e.status !== 'cancelled' && e.status !== 'no_show' && (
+            <Button icon={FileText} onClick={() => setOpen('voucher')}>
+              Open voucher
+            </Button>
+          )}
+        </div>
+      </Card>
       <Card title="Details">
         <dl className="facts facts-row">
           <Fact label="Check-in">
@@ -191,6 +209,15 @@ export function BookingDetail({ id }: { id: string }) {
           entry={e}
           onClose={() => setOpen(undefined)}
           onSaved={reload}
+        />
+      )}
+      {open === 'voucher' && (
+        <VoucherSheet
+          booking={e}
+          onClose={() => {
+            setOpen(undefined)
+            history.reload()
+          }}
         />
       )}
       {open === 'cancel' && (

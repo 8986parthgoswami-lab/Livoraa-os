@@ -65,12 +65,26 @@ def _updated() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+def _contact(kind: String) -> Mapped[str | None]:
+    return mapped_column(kind, deferred=True, deferred_group="business_contact")
+
+
 class Business(Base):
     __tablename__ = "businesses"
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(120))
     is_active: Mapped[bool] = mapped_column(server_default=text("true"), default=True)
     created_at: Mapped[datetime] = _now()
+    # Brand and contact details printed on booking vouchers (owner edits them in Settings). All
+    # optional: an empty one is simply left off the voucher, never filled with an example.
+    # Loaded only when used (all six together): every signed-in request loads the business, and
+    # sign-in must not depend on them (a database not yet at migration 0006 lacks these columns).
+    contact_phone: Mapped[str | None] = _contact(String(16))
+    contact_email: Mapped[str | None] = _contact(String(254))
+    website: Mapped[str | None] = _contact(String(200))
+    instagram: Mapped[str | None] = _contact(String(30))
+    tagline: Mapped[str | None] = _contact(String(80))
+    locations_line: Mapped[str | None] = _contact(String(120))
 
 
 class User(Base):

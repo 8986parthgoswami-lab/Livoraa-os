@@ -12,7 +12,7 @@
 - Food menu view-only; no ordering/payment.
 - Five fixed reports; no custom report builder.
 - English and Hindi; no offline mode.
-- Configurable GST invoices; no IRN, GSTR filing or ITC in V1.
+- ~~Configurable GST invoices; no IRN, GSTR filing or ITC in V1.~~ **Removed 2026-12-11:** no GST invoices at all (see "Milestone 4C").
 
 ## Technical direction to validate
 - React + TypeScript PWA, FastAPI, PostgreSQL.
@@ -147,3 +147,18 @@
 
 ## UX simplification direction (owner, 2026-12-11)
 Approved: `docs/PROPOSAL_UX_SIMPLIFICATION.md` section 11. Order Phase 0 (finish 4B) → U1 Home and navigation → U2 booking form with amount received, availability from bookings → U3 voucher (ReportLab) → U4 Guests. **PRD change:** housekeeping and cleaning workflows (PRD Milestone 6 cleaning tasks, Tasks tab) are out of scope; the role, permissions and stored unit statuses are kept but hidden. Availability comes only from confirmed bookings and blocked dates. Voucher "Amount paid" includes OTA-collected money; OTA settlement and commission stay separate from the guest balance. Dates stay at ±2 years. Migrations additive only; none on live without plan, verified backup and explicit approval.
+
+## Milestone 4C decisions — booking vouchers (owner, 2026-12-11)
+- **PRD change: GST invoices are out of scope entirely** (PRD FR-F4 invoice part, FR-F5, FR-F6). No GST registration settings, invoice numbering, tax calculation, invoice tables, migrations or workflows. The earlier invoice questions (I-D1 to I-D6 in `PROPOSAL_UX_SIMPLIFICATION.md` §13) are closed.
+- **Scope (Step 1 only):** voucher PDF; Preview, Download PDF and Share; Documents section on each booking; searchable Vouchers list in Money; business brand and contact details in Settings.
+- **Made fresh every time, never stored.** No document table, no files, no versions; the voucher always shows the booking as it is now. Each generation is logged (`voucher.generated`, booking reference only) and shows in the booking's history.
+- **Migration 0006 (additive):** six optional columns on `businesses` (contact phone, email, website, Instagram, tagline, locations line). Needed because the owner edits them in the app. No suite-category column: the voucher shows the unit type ("Room", "Apartment / suite") and the property name, never the internal unit name or number.
+- **Printed:** brand (property logo if uploaded, otherwise the business name in serif capitals), tagline, booking reference, issue date (property's own date), guest name, number of guests, check-in/out with property times, stay (unit type · property), nights, total ("To be confirmed" if not set), amount paid (gross received, including OTA-collected money, U-D5), remaining (shown as ₹0 if overpaid), status, address, map link (clickable), times, caretaker, house rules, business contact details and locations line.
+- **Never printed:** guest phone, internal notes, commissions and channel names, the unit's internal name, and **check-in instructions** (they can hold door codes or Wi-Fi passwords, and a voucher is shared days before arrival; PRD 5.1 sends them at check-in). The owner can ask for them to be added.
+- **Never invented:** an empty detail is left off. No example phone, address or link is ever filled in. "Including taxes" wording from the template is not used.
+- **Who:** anyone who may open the booking (owner, manager, reception for assigned properties). Housekeeping 403; other businesses and unassigned properties 404; signed out 401. Business details: owner only.
+- **No voucher** for cancelled or no-show bookings (409 with a plain message); blocks and outside-calendar events have none (404).
+- **Delivery:** the PDF is fetched when the voucher sheet opens, so Share can open the iPhone share sheet straight from the tap. Share appears only where the browser can share files (phones over HTTPS); elsewhere **Open PDF** opens the browser's own PDF viewer (which has share and print). **Download PDF** always. Where PDFs cannot be shown inside a page (Android Chrome), the sheet says so instead of a blank preview. `Cache-Control: no-store`; no public link.
+- **New free tools:** `reportlab` 5.1.3 (BSD; approved U-D6), `pypdf` 7.3.1 (BSD, tests only), `types-reportlab` (Apache-2.0, type checks only). Fonts: Inter and Cormorant Garamond (SIL OFL 1.1, from the Google Fonts repository), cut to fixed weights so ReportLab can embed them; licences beside them in `backend/app/assets/fonts/`.
+- **Known limits:** Devanagari (Hindi) guest names print as empty boxes (the fonts have no Devanagari); the voucher is English only, as proposed. The template's bedroom photograph and drawn logo are not used: no separate approved files exist.
+- **Restructuring proposal** (owned / part-owned / resale units, suppliers, profitability) requested the same day: inspection started, proposal not yet written; paused by the owner's instruction to build the voucher first.

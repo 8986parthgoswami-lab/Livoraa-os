@@ -4,6 +4,7 @@ import { ROLE_LABEL } from '../../lib/client'
 import { Button } from '../../ui/Button'
 import { Avatar, Card, Fact, PageHeader } from '../../ui/Layout'
 import { InstallHelp } from '../install/InstallHelp'
+import { BusinessDetails } from './BusinessDetails'
 import { ChangePassword } from './ChangePassword'
 
 export function Settings({ signOut }: { signOut: { busy: boolean; run: () => void } }) {
@@ -34,6 +35,7 @@ export function Settings({ signOut }: { signOut: { busy: boolean; run: () => voi
             </Button>
           </div>
         </Card>
+        {can('business.manage') && <BusinessDetails />}
         <ChangePassword role={me.role} />
         <InstallHelp />
       </div>

@@ -13,6 +13,17 @@ export interface Me {
   must_change_password: boolean
 }
 
+/** Brand and contact details printed on booking vouchers. Empty ones are left off. */
+export interface Business {
+  name: string
+  contact_phone: string | null
+  contact_email: string | null
+  website: string | null
+  instagram: string | null
+  tagline: string | null
+  locations_line: string | null
+}
+
 export interface City {
   id: string
   name: string
@@ -357,6 +368,33 @@ async function send<T>(
     throw new ApiError(res.status, messageFrom(data), codeFrom(data))
   }
   return data as T
+}
+
+const FILE_TIMEOUT_MS = 30000
+
+/** A generated file, such as a voucher PDF, with the name the server gave it. */
+export async function getFile(path: string): Promise<File> {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'X-Livoraa-Request': '1' },
+      signal: AbortSignal.timeout(FILE_TIMEOUT_MS),
+    })
+  } catch {
+    throw new ApiError(0, 'Cannot reach LIVORAA OS. Check your connection and try again.')
+  }
+  if (!res.ok) {
+    const data: unknown = await res.json().catch(() => null)
+    if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT))
+    throw new ApiError(res.status, messageFrom(data), codeFrom(data))
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'document.pdf'
+  // The type comes from the server's header: share targets such as WhatsApp need it to be exact.
+  const type = res.headers.get('Content-Type')?.split(';')[0] ?? 'application/octet-stream'
+  return new File([await res.blob()], name, { type })
 }
 
 export function errorText(error: unknown): string {

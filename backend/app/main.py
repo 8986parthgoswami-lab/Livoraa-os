@@ -13,7 +13,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.auth import router as auth_router
 from app.api.bookings import router as bookings_router
+from app.api.business import router as business_router
 from app.api.deps import require_csrf_header
+from app.api.documents import router as documents_router
 from app.api.finance import router as finance_router
 from app.api.health import router as health_router
 from app.api.ical import public as ical_public_router
@@ -81,6 +83,8 @@ def create_app() -> FastAPI:
         team_router,
         bookings_router,
         finance_router,
+        business_router,
+        documents_router,
         ical_router,
     ):
         app.include_router(router, dependencies=[Depends(require_csrf_header)])

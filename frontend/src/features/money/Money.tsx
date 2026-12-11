@@ -1,8 +1,10 @@
-import { useState } from 'react'
-import { Ban, IndianRupee, ReceiptText, Wallet } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Ban, FileText, IndianRupee, ReceiptText, Wallet } from 'lucide-react'
 import { useWorkspace } from '../../app/workspace'
 import {
   api,
+  type BookingsPage,
+  type Entry,
   type Expense,
   type ExpensesPage,
   type Payment,
@@ -13,10 +15,11 @@ import { bookingHref } from '../../lib/router'
 import { Button } from '../../ui/Button'
 import { Chips } from '../../ui/Chips'
 import { Dialog } from '../../ui/Dialog'
-import { SelectField, TextField } from '../../ui/Field'
+import { SearchField, SelectField, TextField } from '../../ui/Field'
 import { Card, EmptyState, ErrorNote, PageHeader, Skeleton } from '../../ui/Layout'
 import { useToast } from '../../ui/toast'
-import { addDays, showDay, todayIn } from '../bookings/format'
+import { addDays, showDates, showDay, todayIn } from '../bookings/format'
+import { VoucherSheet } from '../documents/VoucherSheet'
 import { useQuick } from '../quick/context'
 import { announceMoneyChanged, MONEY_CHANGED } from '../quick/remember'
 import { rupees } from '../properties/format'
@@ -28,7 +31,7 @@ type Period = 'today' | 'week' | 'month'
 export function Money() {
   const { can, properties } = useWorkspace()
   const quick = useQuick()
-  const [tab, setTab] = useState<'payments' | 'expenses'>('payments')
+  const [tab, setTab] = useState<'payments' | 'expenses' | 'vouchers'>('payments')
   const [period, setPeriod] = useState<Period>('today')
   const [propertyId, setPropertyId] = useState('')
   const today = todayIn(properties?.[0]?.timezone ?? 'Asia/Kolkata')
@@ -41,7 +44,7 @@ export function Money() {
     <>
       <PageHeader
         title="Money"
-        subtitle="Payments received and expenses, by the day they happened."
+        subtitle="Payments received and expenses, by the day they happened, and booking vouchers."
       >
         {can('payment.record') && (
           <Button icon={IndianRupee} onClick={() => quick.open('payment')}>
@@ -59,6 +62,7 @@ export function Money() {
           [
             ['payments', 'Payments'],
             ['expenses', 'Expenses'],
+            ['vouchers', 'Vouchers'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -72,17 +76,76 @@ export function Money() {
           </button>
         ))}
       </div>
-      <div className="filters">
-        <Chips
-          label="Period"
-          value={period}
-          onChange={(v) => setPeriod(v as Period)}
-          chips={[
-            { value: 'today', label: 'Today' },
-            { value: 'week', label: 'Last 7 days' },
-            { value: 'month', label: 'This month' },
-          ]}
-        />
+      {tab === 'vouchers' ? (
+        <Vouchers />
+      ) : (
+        <>
+          <div className="filters">
+            <Chips
+              label="Period"
+              value={period}
+              onChange={(v) => setPeriod(v as Period)}
+              chips={[
+                { value: 'today', label: 'Today' },
+                { value: 'week', label: 'Last 7 days' },
+                { value: 'month', label: 'This month' },
+              ]}
+            />
+            {properties && properties.length > 1 && (
+              <SelectField
+                hideLabel
+                label="Filter by property"
+                value={propertyId}
+                onChange={setPropertyId}
+                options={[
+                  ['', 'All properties'],
+                  ...properties.map((p) => [p.id, p.name] as const),
+                ]}
+              />
+            )}
+          </div>
+          <p className="hint">
+            {start === today ? showDay(today) : `${showDay(start)} – ${showDay(today)}`}
+          </p>
+          {tab === 'payments' ? (
+            <Payments query={params.toString()} />
+          ) : (
+            <Expenses query={params.toString()} />
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * Every booking that has a voucher (not cancelled or no-show), newest check-in first. Vouchers are
+ * not stored: opening one makes it from the booking as it is now.
+ */
+function Vouchers() {
+  const { properties } = useWorkspace()
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const [propertyId, setPropertyId] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [opened, setOpened] = useState<Entry>()
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [search])
+  const params = new URLSearchParams({ tab: 'vouchers' })
+  if (query) params.set('q', query)
+  if (propertyId) params.set('property_id', propertyId)
+  if (from) params.set('checkin_from', from)
+  if (to) params.set('checkin_to', to)
+  const page = useLoad<BookingsPage>(`/bookings?${params.toString()}`)
+  const data = page.data
+  const place = (e: Entry) => properties?.find((p) => p.id === e.property_id)?.name
+  return (
+    <>
+      <div className="filters voucher-filters">
+        <SearchField label="Search name, phone or LV number" value={search} onChange={setSearch} />
         {properties && properties.length > 1 && (
           <SelectField
             hideLabel
@@ -92,15 +155,54 @@ export function Money() {
             options={[['', 'All properties'], ...properties.map((p) => [p.id, p.name] as const)]}
           />
         )}
+        <TextField
+          label="Check-in from"
+          type="date"
+          value={from}
+          onChange={setFrom}
+          max={to || undefined}
+        />
+        <TextField
+          label="Check-in until"
+          type="date"
+          value={to}
+          onChange={setTo}
+          min={from || undefined}
+        />
       </div>
-      <p className="hint">
-        {start === today ? showDay(today) : `${showDay(start)} – ${showDay(today)}`}
-      </p>
-      {tab === 'payments' ? (
-        <Payments query={params.toString()} />
-      ) : (
-        <Expenses query={params.toString()} />
-      )}
+      <Card flush>
+        <ErrorNote text={page.error} />
+        {!data && !page.error && <Skeleton rows={4} />}
+        {data?.bookings.length === 0 && (
+          <EmptyState icon={FileText} title="No vouchers found">
+            Every booking that is not cancelled has a voucher. Try another search or dates.
+          </EmptyState>
+        )}
+        <ul className="list money-list">
+          {data?.bookings.map((e) => (
+            <li key={e.id}>
+              <div className="money-row">
+                <div>
+                  <strong className="block">{e.guest_name ?? 'Guest'}</strong>
+                  <span className="block secondary">
+                    <a href={bookingHref(e.id)}>{e.reference}</a>
+                    {place(e) && ` · ${place(e)}`} · {showDates(e)}
+                  </span>
+                </div>
+                <Button className="btn-small" icon={FileText} onClick={() => setOpened(e)}>
+                  Open voucher
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {data?.more && (
+          <p className="hint list-more">
+            Showing the newest 50. Search or choose dates to find others.
+          </p>
+        )}
+      </Card>
+      {opened && <VoucherSheet booking={opened} onClose={() => setOpened(undefined)} />}
     </>
   )
 }

@@ -20,6 +20,7 @@ from app.api.schemas import (
     BookingPatch,
     BookingsPage,
     CalendarOut,
+    Day,
     EntryOut,
     HistoryOut,
     ReasonIn,
@@ -258,18 +259,29 @@ def list_bookings(
     ctx: Viewer,
     db: Db,
     tab: Annotated[
-        str, Query(pattern="^(upcoming|in_house|completed|cancelled|due)$")
+        str, Query(pattern="^(upcoming|in_house|completed|cancelled|due|vouchers)$")
     ] = "upcoming",
     q: Annotated[str, Query(max_length=120)] = "",
     property_id: uuid.UUID | None = None,
+    checkin_from: Day | None = None,
+    checkin_to: Day | None = None,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> BookingsPage:
-    """A search looks through every tab."""
+    """A search looks through every tab, except `vouchers`: every booking that has a voucher (not
+    cancelled or no-show), newest check-in first, searchable and filterable by check-in date."""
     stmt = visible_entries(ctx).where(CalendarEntry.kind == EntryKind.BOOKING.value)
     if property_id is not None:
         stmt = stmt.where(CalendarEntry.property_id == get_property(db, ctx, property_id).id)
+    if checkin_from is not None:
+        stmt = stmt.where(CalendarEntry.start_date >= checkin_from)
+    if checkin_to is not None:
+        stmt = stmt.where(CalendarEntry.start_date <= checkin_to)
     query = q.replace("\x00", "").strip()
-    if query:
+    if tab == "vouchers":
+        stmt = stmt.where(CalendarEntry.status.in_(LIVE))
+        if query:
+            stmt = stmt.where(_matches(query))
+    elif query:
         stmt = stmt.where(_matches(query))
     elif tab == "due":
         # Live bookings with a known amount not yet fully received (app.services.money).

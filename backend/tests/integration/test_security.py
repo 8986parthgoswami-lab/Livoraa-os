@@ -80,6 +80,11 @@ ACCESS: dict[tuple[str, str], set[str]] = {
     ("GET", "/api/expenses"): {OW, M},
     ("POST", "/api/expenses/{expense_id}/void"): {OW, M},
     ("GET", "/api/money/today"): {OW, M},
+    # Booking vouchers: whoever may open the booking (reception sees its amounts already).
+    # Business brand and contact details: owner only.
+    ("GET", "/api/bookings/{entry_id}/voucher.pdf"): {OW, M, R},
+    ("GET", "/api/business"): {OW},
+    ("PATCH", "/api/business"): {OW},
 }
 OPEN = ("/api/health", "/api/auth/")
 
@@ -267,6 +272,7 @@ def _call(
             "client_key": str(uuid.uuid4()),
         },
         ("POST", "/api/expenses/{expense_id}/void"): {"reason": "Test"},
+        ("PATCH", "/api/business"): {"tagline": unique("Tag")},
     }
     body = bodies.get((method, path))
     if (method, path) == ("POST", P + "/photos"):

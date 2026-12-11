@@ -18,6 +18,7 @@ dependencies = [
     "argon2-cffi",
     "pillow",
     "segno",
+    "reportlab",
 ]
 
 [project.optional-dependencies]
@@ -27,10 +28,16 @@ dev = [
     "httpx2",
     "ruff",
     "mypy",
+    "pypdf",
+    "types-reportlab",
 ]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+# Fonts for PDF documents (SIL Open Font License, see the OFL files beside them).
+"app.assets.fonts" = ["*.ttf", "*.txt"]
 
 [tool.ruff]
 line-length = 100

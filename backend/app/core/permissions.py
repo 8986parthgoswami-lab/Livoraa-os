@@ -37,6 +37,8 @@ class Capability(StrEnum):
     # Money screen, today's money on Overview, commissions and net on bookings. Owner and manager
     # (assigned properties). Profit reports are a later milestone ("if allowed by owner").
     MONEY_VIEW = "money.view"
+    # PRD 3.3 Settings "Business profile": the brand and contact details on vouchers. Owner only.
+    BUSINESS_MANAGE = "business.manage"
 
 
 _MATRIX: dict[Role, frozenset[Capability]] = {

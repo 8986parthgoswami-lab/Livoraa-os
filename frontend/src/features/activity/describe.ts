@@ -16,6 +16,8 @@ const ACTION_LABEL: Record<string, string> = {
   'auth.login_failed': 'Failed sign-in attempt',
   'auth.password_changed': 'Changed their password',
   'business.created': 'Business created',
+  'business.updated': 'Updated the business details',
+  'voucher.generated': 'Opened the booking voucher',
   'city.created': 'Added a city',
   'city.updated': 'Updated a city',
   'property.created': 'Added a property',
@@ -100,6 +102,12 @@ const FIELD_LABEL: Record<string, string> = {
   reason: 'Reason',
   alert: 'Alert',
   dates: 'Dates',
+  contact_phone: 'Phone',
+  contact_email: 'Email',
+  website: 'Website',
+  instagram: 'Instagram',
+  tagline: 'Tagline',
+  locations_line: 'Locations line',
 }
 
 const ALERT_LABEL: Record<string, string> = {
@@ -158,6 +166,7 @@ const ADDED = new Set([
 const SYNCED = new Set(['import.added', 'import.changed', 'import.removed', 'import.conflict'])
 const CLOSED = new Set(['booking.cancelled', 'booking.no_show', 'block.cancelled'])
 const EDITED = new Set([
+  'business.updated',
   'city.updated',
   'property.updated',
   'unit.updated',

@@ -41,13 +41,27 @@ counting; every role tested on every money route.
 **Status:** built and tested on the test database. **Migration 0005 not yet applied to the live
 database** (owner to approve after the results). Owner's iPhone checks: `docs/MANUAL_CHECKS_4B.md`.
 
-**Next, awaiting owner approval:** 4C booking vouchers, then 4D the Guests milestone below.
+## 4C — Booking vouchers (owner instruction 2026-12-11: Step 1 only)
+Voucher PDF made from the current booking on every request (ReportLab, bundled OFL fonts), following
+the owner's Livoraa Stays template; Documents section on each booking with Preview, Download PDF and
+Share (system share sheet, with Open PDF / download fallback); searchable Vouchers list in Money
+(guest, phone, LV number, property, check-in dates); Business details in Settings (phone, email,
+website, Instagram, tagline, locations line). Migration 0006: six optional columns on `businesses`.
+**Acceptance:** a real one-page PDF with the booking's current details; nothing invented when a
+detail is missing; cancelled/no-show bookings have none; access exactly as the booking (reception yes,
+housekeeping and other businesses no); every generation logged; downloads in desktop and phone browsers.
+
+**Status:** built and tested on the test database (see DEV_LOG). Migration 0006 not applied to the
+live database. Owner's iPhone checks: `docs/MANUAL_CHECKS_4C.md`.
+
+**Next, awaiting owner approval:** the restructuring proposal (owned / part-owned / resale units),
+then 4D the Guests milestone below.
 
 ## 4 — Guests and stay workflow
 Guest profile matching by phone, stay history, notes, preferences, secure ID upload, check-in/check-out and event-driven unit status.
 
 ## 5 — Payments and finance
-Payment records, booking totals/received/pending, receipts, extras, checkout bills, configurable GST invoices, expenses, summaries and manual OTA payout tracking. CA review required before production tax use.
+Payment records, booking totals/received/pending, receipts, extras, checkout bills, expenses, summaries and manual OTA payout tracking. **GST invoices removed from scope** (owner, 2026-12-11).
 
 ## 6 — Staff operations
 Tasks, assignment, status, due times, overdue alerts, automatic housekeeping task on checkout, maintenance complaints, optional unit blocking and simple housekeeping interface.
@@ -65,4 +79,4 @@ Owner dashboard and five fixed reports: occupancy, revenue, expenses/profit, pro
 Security review, tenant-isolation tests, backup/restore test, audit coverage, monitoring, performance/accessibility checks, privacy/legal review and pilot on Livoraa Stays and Signature Suite.
 
 ## Explicitly defer
-Native apps, two-way OTA/channel-manager APIs, payment gateway automation, food ordering/payment, inventory/purchasing, AI assistant, dynamic pricing, room subdivision, group bookings, GST e-invoicing/returns/ITC, custom report builder, Tally integration, direct booking engine, loyalty, guest accounts, smart locks/IoT, offline mode, Form C reporting and languages beyond English/Hindi.
+Native apps, two-way OTA/channel-manager APIs, payment gateway automation, food ordering/payment, inventory/purchasing, AI assistant, dynamic pricing, room subdivision, group bookings, GST invoices of any kind (owner, 2026-12-11), GST e-invoicing/returns/ITC, custom report builder, Tally integration, direct booking engine, loyalty, guest accounts, smart locks/IoT, offline mode, Form C reporting and languages beyond English/Hindi.
