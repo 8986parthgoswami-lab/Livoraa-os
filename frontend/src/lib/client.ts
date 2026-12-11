@@ -132,6 +132,91 @@ export interface Entry {
   overlapping: boolean
   alert: 'overlap' | 'removed_at_source' | 'dates_changed' | null
   alert_dismissed: boolean
+  /** Bookings only: gross received and what is still due (null when no amount is set). */
+  received?: string | null
+  balance?: string | null
+  /** When the entry was saved (UTC), apart from the stay dates. */
+  created_at: string
+}
+
+export type PaymentKind = 'guest' | 'channel' | 'commission'
+export type PayMode = 'upi' | 'cash' | 'card' | 'bank'
+export type ExpenseCategory =
+  'cleaning' | 'laundry' | 'utilities' | 'repairs' | 'supplies' | 'staff' | 'other'
+
+export interface Payment {
+  id: string
+  booking_id: string
+  booking_reference: string | null
+  guest_name: string | null
+  property_id: string
+  kind: PaymentKind
+  amount: string
+  /** Commission a channel kept back. Null for people who may not see commissions. */
+  deducted: string | null
+  mode: PayMode
+  party: string | null
+  paid_on: string
+  reference: string | null
+  note: string | null
+  recorded_by_name: string | null
+  created_at: string
+  voided_at: string | null
+  voided_by_name: string | null
+  void_reason: string | null
+}
+
+export interface BookingMoney {
+  total: string | null
+  received: string
+  balance: string | null
+  commission: string | null
+  net: string | null
+  payments: Payment[]
+}
+
+export interface PaymentsPage {
+  payments: Payment[]
+  gross: string
+  commission: string
+  net: string
+  more: boolean
+}
+
+export interface Expense {
+  id: string
+  property_id: string
+  category: ExpenseCategory
+  amount: string
+  mode: PayMode
+  spent_on: string
+  note: string | null
+  created_by_name: string | null
+  created_at: string
+  voided_at: string | null
+  voided_by_name: string | null
+  void_reason: string | null
+}
+
+export interface ExpensesPage {
+  expenses: Expense[]
+  total: string
+  more: boolean
+}
+
+export interface MoneyToday {
+  properties: {
+    property_id: string
+    day: string
+    money_in: string
+    spent: string
+    due: string
+    due_count: number
+  }[]
+  money_in: string
+  spent: string
+  due: string
+  due_count: number
 }
 
 export interface CalendarPage {
@@ -176,9 +261,12 @@ export interface UnitIcal {
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** A machine-readable reason, such as "possible_duplicate". */
+  readonly code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -190,6 +278,9 @@ function messageFrom(body: unknown): string {
   const detail =
     typeof body === 'object' && body !== null ? (body as Record<string, unknown>).detail : null
   if (typeof detail === 'string') return detail
+  if (typeof detail === 'object' && detail !== null && 'message' in detail) {
+    return String(detail.message)
+  }
   if (Array.isArray(detail)) {
     const first: unknown = detail[0]
     if (typeof first === 'object' && first !== null && 'msg' in first) {
@@ -197,6 +288,26 @@ function messageFrom(body: unknown): string {
     }
   }
   return 'Something went wrong. Please try again.'
+}
+
+function codeFrom(body: unknown): string | undefined {
+  const detail =
+    typeof body === 'object' && body !== null ? (body as Record<string, unknown>).detail : null
+  return typeof detail === 'object' && detail !== null && 'code' in detail
+    ? String(detail.code)
+    : undefined
+}
+
+/**
+ * A random ID made once per form, so the server saves a resent form only once. Works over plain
+ * HTTP too, where iPhone Safari has no crypto.randomUUID.
+ */
+export function newKey(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -243,7 +354,7 @@ async function send<T>(
     if (res.status === 401 && !path.startsWith('/auth/')) {
       window.dispatchEvent(new Event(SIGNED_OUT))
     }
-    throw new ApiError(res.status, messageFrom(data))
+    throw new ApiError(res.status, messageFrom(data), codeFrom(data))
   }
   return data as T
 }

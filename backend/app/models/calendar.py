@@ -94,6 +94,10 @@ class CalendarEntry(Base):
             name="fk_calendar_entries_feed_same_business",
         ),
         UniqueConstraint("business_id", "number", name="uq_calendar_entries_number"),
+        # Lets payments point at a booking of the same business and property.
+        UniqueConstraint(
+            "business_id", "property_id", "id", name="uq_calendar_entries_business_property_id"
+        ),
         CheckConstraint("end_date > start_date", name="dates_valid"),
         CheckConstraint(f"kind IN ({_list(EntryKind)})", name="kind_valid"),
         CheckConstraint(f"status IN ({_list(EntryStatus)})", name="status_valid"),

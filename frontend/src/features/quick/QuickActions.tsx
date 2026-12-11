@@ -4,18 +4,20 @@ import { useWorkspace } from '../../app/workspace'
 import { useUnits } from '../../lib/hooks'
 import { Dialog } from '../../ui/Dialog'
 import { ErrorNote, Skeleton } from '../../ui/Layout'
-import { BlockForm, type Place } from '../bookings/BookingForm'
+import { BlockForm } from '../bookings/BookingForm'
 import { QuickBooking } from './QuickBooking'
-import { ACTIONS, QuickContext, useQuick, type QuickKind } from './context'
+import { ACTIONS, QuickContext, useQuick, type QuickKind, type QuickPlace } from './context'
+import { QuickExpense } from './QuickExpense'
+import { QuickPayment } from './QuickPayment'
 import { announceEntriesChanged } from './remember'
 
 /** Holds the Quick Actions sheet and whichever quick form is open, for every screen. */
 export function QuickHost({ children }: { children: ReactNode }) {
   const { can } = useWorkspace()
   const actions = ACTIONS.filter((a) => can(a.needs))
-  const [shown, setShown] = useState<{ kind: QuickKind | 'menu'; place?: Place }>()
+  const [shown, setShown] = useState<{ kind: QuickKind | 'menu'; place?: QuickPlace }>()
   const close = () => setShown(undefined)
-  const open = (kind: QuickKind | 'menu', place?: Place) => setShown({ kind, place })
+  const open = (kind: QuickKind | 'menu', place?: QuickPlace) => setShown({ kind, place })
   return (
     <QuickContext value={{ actions, open }}>
       {children}
@@ -40,6 +42,10 @@ export function QuickHost({ children }: { children: ReactNode }) {
         </Dialog>
       )}
       {shown?.kind === 'booking' && <QuickBooking place={shown.place} onClose={close} />}
+      {shown?.kind === 'payment' && (
+        <QuickPayment bookingId={shown.place?.bookingId} onClose={close} />
+      )}
+      {shown?.kind === 'expense' && <QuickExpense onClose={close} />}
       {shown?.kind === 'block' && <QuickBlock onClose={close} />}
     </QuickContext>
   )

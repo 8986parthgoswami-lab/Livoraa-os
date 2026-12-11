@@ -47,3 +47,13 @@ All other steps work over plain Wi-Fi.
 | 14 | Airplane mode, open the app | Opens and says "Cannot reach LIVORAA OS. Check your connection and try again."; no booking data shown | |
 
 Please send back the results and the times from steps 9 and 10.
+
+## Result — 2026-12-10 (reported by the owner)
+
+- **Device:** iPhone 17 Pro Max, Safari, home Wi-Fi over plain HTTP. No HTTPS certificate installed.
+- **All applicable checks passed.** Booking and mobile navigation were tested on the phone.
+- **Outstanding, need HTTPS:** step 2 (Home Screen install as an app), step 3 (full screen without
+  Safari's bar), step 14 (the app's own offline message).
+- **Not recorded:** booking times for steps 9 and 10. The 45-second target is therefore
+  **unconfirmed**, not passed. The screen size shown in step 1 was not reported, so 440 × 956 is
+  still unconfirmed on the device.

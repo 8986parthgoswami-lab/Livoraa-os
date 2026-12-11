@@ -46,6 +46,10 @@ export const nightsBetween = (start: string, end: string) =>
 export const isDay = (text: string) =>
   /^20\d{2}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(utc(text).getTime())
 
+/** How far back a stay may be entered late, and how far ahead booked (owner, 2026-12-10). */
+export const DAYS_BACK = 730
+export const DAYS_AHEAD = 730
+
 /** Today's date where the property is. */
 export const todayIn = (timezone: string, now = new Date()) =>
   new Intl.DateTimeFormat('en-CA', {
@@ -88,3 +92,34 @@ export function barTone(e: Entry): string {
 export function guestPhoneProblem(text: string): string {
   return /^\+[1-9]\d{7,14}$/.test(text.replace(/[\s\-()]/g, '')) ? '' : indianPhoneProblem(text)
 }
+
+/**
+ * Dates being entered, against the property's today: a stay already over ("past"), one where the
+ * guest has already arrived ("arrived"), or neither. A stay leaving today is not yet past.
+ */
+export function stayTiming(start: string, end: string, today: string): 'past' | 'arrived' | null {
+  if (end < today) return 'past'
+  return start < today ? 'arrived' : null
+}
+
+/** How a booking entered after its check-in day is labelled. The entry time is kept apart. */
+export function lateEntry(
+  e: { start_date: string; end_date: string; created_at: string },
+  timezone: string,
+): string | null {
+  const entered = todayIn(timezone, new Date(e.created_at))
+  const timing = stayTiming(e.start_date, e.end_date, entered)
+  if (timing === 'past') return 'Past stay — entered late'
+  return timing === 'arrived' ? 'Entered after arrival' : null
+}
+
+/** When a record was saved, in the property's own time: "10 Dec 2026, 3:04 pm". */
+export const showMoment = (iso: string, timezone: string) =>
+  new Date(iso).toLocaleString('en-IN', {
+    timeZone: timezone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })

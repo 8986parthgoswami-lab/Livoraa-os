@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { CalendarCheck, CircleCheck, Plus, TriangleAlert } from 'lucide-react'
+import { CalendarCheck, CircleCheck, History, IndianRupee, Plus, TriangleAlert } from 'lucide-react'
 import { useWorkspace } from '../../app/workspace'
 import { api, type BookingSource, type Entry, type Unit } from '../../lib/client'
 import { useAction, useUnits } from '../../lib/hooks'
+import { useQuick } from './context'
 import { bookingHref } from '../../lib/router'
 import { Button } from '../../ui/Button'
 import { Chips } from '../../ui/Chips'
@@ -14,17 +15,21 @@ import type { Place } from '../bookings/BookingForm'
 import { useFree } from '../bookings/useFree'
 import {
   addDays,
+  DAYS_BACK,
+  DAYS_AHEAD,
   guestPhoneProblem,
   isDay,
+  lateEntry,
+  nightsBetween,
   showDay,
   SOURCE_LABEL,
+  stayTiming,
   todayIn,
 } from '../bookings/format'
 import { count, rupees } from '../properties/format'
 import { announceEntriesChanged, recall, remember } from './remember'
 
 const MAX_NIGHTS = 60
-type StartChoice = 'today' | 'tomorrow' | 'other'
 
 /** A rupee amount with at most two decimals, as text, without float noise. */
 function times(rate: string, nights: number): string {
@@ -73,18 +78,18 @@ function Form({
   const [propertyId, setPropertyId] = useState(firstProperty)
   const property = active.find((p) => p.id === propertyId)
   const today = todayIn(property?.timezone ?? active[0]?.timezone ?? 'Asia/Kolkata')
-  const tomorrow = addDays(today, 1)
-  const [startChoice, setStartChoice] = useState<StartChoice>(
-    !place.start || place.start === today
-      ? 'today'
-      : place.start === tomorrow
-        ? 'tomorrow'
-        : 'other',
-  )
-  const [otherDay, setOtherDay] = useState(place.start ?? '')
-  const start = startChoice === 'today' ? today : startChoice === 'tomorrow' ? tomorrow : otherDay
-  const [nights, setNights] = useState(1)
-  const end = isDay(start) ? addDays(start, nights) : ''
+  // Both dates are always filled in: an empty date field on iPhone Safari looks blank and broken.
+  const firstStart = place.start && isDay(place.start) ? place.start : today
+  const [start, setStart] = useState(firstStart)
+  const [end, setEnd] = useState(addDays(firstStart, 1))
+  const datesOk = isDay(start) && isDay(end) && end > start
+  const nights = datesOk ? nightsBetween(start, end) : 1
+  const timing = datesOk ? stayTiming(start, end, today) : null
+  const changeStart = (day: string) => {
+    setStart(day)
+    // Keep the length of the stay; check-out can still be changed on its own.
+    if (isDay(day)) setEnd(addDays(day, nights))
+  }
 
   const choices = units.filter((u) => u.property_id === propertyId)
   const free = useFree(propertyId, start, end)
@@ -141,6 +146,7 @@ function Form({
         entry={saved}
         unitName={unit?.name ?? ''}
         propertyName={property?.name ?? ''}
+        timezone={property?.timezone ?? 'Asia/Kolkata'}
         onAnother={() => {
           setSaved(undefined)
           setName('')
@@ -149,7 +155,7 @@ function Form({
           setTotalTyped(undefined)
           setGuestsTyped(undefined)
           setPicked('')
-          setNights(1)
+          setEnd(addDays(start, 1))
         }}
         onClose={onClose}
       />
@@ -178,36 +184,59 @@ function Form({
             chips={active.map((p) => ({ value: p.id, label: p.name }))}
           />
         )}
-        <Chips
-          label="Check-in"
-          value={startChoice}
-          onChange={(v) => setStartChoice(v as StartChoice)}
-          chips={[
-            { value: 'today', label: 'Today', note: showDay(today, { year: undefined }) },
-            { value: 'tomorrow', label: 'Tomorrow', note: showDay(tomorrow, { year: undefined }) },
-            { value: 'other', label: 'Other date' },
-          ]}
-        />
-        {startChoice === 'other' && (
+        <div className="date-pair">
           <TextField
-            label="Check-in date"
+            label="Check-in"
             type="date"
-            value={otherDay}
-            onChange={setOtherDay}
+            value={start}
+            onChange={changeStart}
+            min={addDays(today, -DAYS_BACK)}
+            max={addDays(today, DAYS_AHEAD)}
+            check={(v) =>
+              !isDay(v)
+                ? 'Choose a date.'
+                : v < addDays(today, -DAYS_BACK)
+                  ? 'Check-in can be at most two years back.'
+                  : v > addDays(today, DAYS_AHEAD)
+                    ? 'Check-in can be at most two years ahead.'
+                    : ''
+            }
+            hint={isDay(start) ? dayName(start, today) : undefined}
             required
           />
-        )}
+          <TextField
+            label="Check-out"
+            type="date"
+            value={end}
+            onChange={setEnd}
+            min={isDay(start) ? addDays(start, 1) : undefined}
+            check={(v) =>
+              !isDay(v)
+                ? 'Choose a date.'
+                : isDay(start) && v <= start
+                  ? 'Check-out must be after check-in.'
+                  : ''
+            }
+            hint={isDay(end) ? dayName(end, today) : undefined}
+            required
+          />
+        </div>
         <Stepper
           label="Nights"
           value={nights}
           min={1}
           max={MAX_NIGHTS}
-          onChange={setNights}
+          onChange={(n) => isDay(start) && setEnd(addDays(start, n))}
           unit={(n) => (n === 1 ? 'night' : 'nights')}
         />
-        {end && (
-          <p className="hint quick-leaves">
-            Check-out {showDay(end, { weekday: 'short', year: undefined })}
+        {timing && (
+          <p className="note note-late" role="status">
+            <History size={16} aria-hidden="true" />
+            <span>
+              {timing === 'past'
+                ? 'Past stay — entered late. It is saved with these dates and listed with past stays, not Upcoming.'
+                : 'Guest already arrived — entered late.'}
+            </span>
           </p>
         )}
         {propertyId &&
@@ -319,20 +348,26 @@ function Done({
   entry,
   unitName,
   propertyName,
+  timezone,
   onAnother,
   onClose,
 }: {
   entry: Entry
   unitName: string
   propertyName: string
+  timezone: string
   onAnother: () => void
   onClose: () => void
 }) {
+  const { can } = useWorkspace()
+  const quick = useQuick()
+  const late = lateEntry(entry, timezone)
   return (
     <div className="editor">
       <div className="editor-scroll quick-done" role="status">
         <CircleCheck size={40} className="quick-done-icon" aria-hidden="true" />
         <h3>Booking {entry.reference} added</h3>
+        {late && <p className="note note-late">{late}</p>}
         <dl className="facts">
           <div>
             <dt>Guest</dt>
@@ -364,6 +399,14 @@ function Done({
           <Button icon={Plus} onClick={onAnother}>
             Add another
           </Button>
+          {can('payment.record') && (
+            <Button
+              icon={IndianRupee}
+              onClick={() => quick.open('payment', { bookingId: entry.id })}
+            >
+              Record payment
+            </Button>
+          )}
           <a className="btn btn-primary" href={bookingHref(entry.id)} onClick={() => onClose()}>
             Open booking
           </a>
@@ -371,4 +414,12 @@ function Done({
       </div>
     </div>
   )
+}
+
+/** "Today", "Yesterday" or the weekday, under a date field. */
+function dayName(day: string, today: string): string {
+  if (day === today) return 'Today'
+  if (day === addDays(today, -1)) return 'Yesterday'
+  if (day === addDays(today, 1)) return 'Tomorrow'
+  return showDay(day, { weekday: 'long', day: undefined, month: undefined, year: undefined })
 }

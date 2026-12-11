@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App'
@@ -7,8 +7,18 @@ import { isAppleMobile } from '../../lib/pwa'
 import { addDays, todayIn } from '../bookings/format'
 
 const CAPABILITIES: Record<string, string[]> = {
-  owner: ['property.view', 'booking.view', 'booking.create', 'booking.manage', 'ical.manage'],
-  reception: ['property.view', 'booking.view', 'booking.create'],
+  owner: [
+    'property.view',
+    'booking.view',
+    'booking.create',
+    'booking.manage',
+    'ical.manage',
+    'payment.record',
+    'payment.manage',
+    'expense.manage',
+    'money.view',
+  ],
+  reception: ['property.view', 'booking.view', 'booking.create', 'payment.record'],
 }
 const PROPERTY = { id: 'p1', name: 'Garden House', timezone: 'Asia/Kolkata', is_active: true }
 const unit = (id: string, name: string, rate: string | null = '2500.00') => ({
@@ -42,6 +52,7 @@ const SAVED: Entry = {
   overlapping: false,
   alert: null,
   alert_dismissed: false,
+  created_at: new Date().toISOString(),
 }
 
 type Reply = [status: number, body: unknown]
@@ -66,6 +77,10 @@ function signedIn(role: Role, { free = ['u1', 'u2'], more = {} as Record<string,
     'GET /api/properties/p1/units': [200, [unit('u1', '101'), unit('u2', '102', null)]],
     'GET /api/conflicts': [200, []],
     'GET /api/bookings/summary': [200, { arrivals: [], departures: [], open_bookings: 0 }],
+    'GET /api/money/today': [
+      200,
+      { properties: [], money_in: '5400.00', spent: '650.00', due: '5500.00', due_count: 2 },
+    ],
     'GET /api/bookings?tab=upcoming&offset=0': [200, { bookings: [], more: false }],
     'POST /api/bookings': [201, SAVED],
     ...more,
@@ -101,12 +116,14 @@ async function quickBooking() {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('quick actions', () => {
-  it('owners get Add booking and Block dates, on the tab bar and on Overview', async () => {
+  it('owners get every quick action, on the tab bar and on Overview', async () => {
     signedIn('owner')
     open('#/overview')
     const row = within(await screen.findByRole('navigation', { name: 'Quick actions' }))
     expect(row.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Add booking',
+      'Record payment',
+      'Add expense',
       'Block dates',
     ])
     const tabs = within(screen.getByRole('navigation', { name: 'Tabs' }))
@@ -118,12 +135,14 @@ describe('quick actions', () => {
     expect(await screen.findByRole('dialog', { name: 'Block dates' })).toBeInTheDocument()
   })
 
-  it('reception gets Add booking only', async () => {
+  it('reception gets Add booking and Record payment only', async () => {
     signedIn('reception')
     open('#/overview')
     await userEvent.click(await screen.findByRole('button', { name: 'Quick actions' }))
     const sheet = within(screen.getByRole('dialog', { name: 'Quick actions' }))
     expect(sheet.getByRole('button', { name: /Add booking/ })).toBeInTheDocument()
+    expect(sheet.getByRole('button', { name: /Record payment/ })).toBeInTheDocument()
+    expect(sheet.queryByRole('button', { name: /Add expense/ })).toBeNull()
     expect(sheet.queryByRole('button', { name: /Block dates/ })).toBeNull()
   })
 })
@@ -134,7 +153,10 @@ describe('quick add booking', () => {
     open('#/overview')
     const form = await quickBooking()
     // The only property, today, one night and the only free unit are already chosen.
-    expect(form.getByRole('radio', { name: /Today/ })).toBeChecked()
+    expect(form.getByLabelText('Check-in')).toHaveValue(TODAY)
+    expect(form.getByLabelText('Check-out')).toHaveValue(addDays(TODAY, 1))
+    expect(form.getByText('Today')).toBeInTheDocument()
+    expect(form.queryByText(/entered late/)).toBeNull()
     expect(await form.findByRole('radio', { name: /101/ })).toBeChecked()
     expect(form.getByRole('radio', { name: /102.*Booked/ })).toBeDisabled()
     expect(form.getByLabelText(/Total for the stay/)).toHaveValue('2500')
@@ -163,7 +185,7 @@ describe('quick add booking', () => {
     const calls = signedIn('owner', { free: ['u1'] })
     open('#/overview')
     const form = await quickBooking()
-    await userEvent.click(form.getByRole('radio', { name: /Tomorrow/ }))
+    fireEvent.change(form.getByLabelText('Check-in'), { target: { value: addDays(TODAY, 1) } })
     await userEvent.click(form.getByRole('button', { name: 'More nights' }))
     await userEvent.click(form.getByRole('button', { name: 'More nights' }))
     expect(form.getByText('3 nights')).toBeInTheDocument()
@@ -177,6 +199,60 @@ describe('quick add booking', () => {
     await userEvent.click(form.getByRole('button', { name: 'Fewer nights' }))
     // A price the person typed is never replaced.
     expect(form.getByLabelText(/Total for the stay/)).toHaveValue('7000')
+  })
+
+  it('takes a check-out date chosen directly, and keeps the stay length when check-in moves', async () => {
+    signedIn('owner', { free: ['u1'] })
+    open('#/overview')
+    const form = await quickBooking()
+    fireEvent.change(form.getByLabelText('Check-out'), { target: { value: addDays(TODAY, 3) } })
+    expect(form.getByText('3 nights')).toBeInTheDocument()
+    expect(await form.findByRole('radio', { name: /101/ })).toBeChecked()
+    expect(form.getByLabelText(/Total for the stay/)).toHaveValue('7500')
+    fireEvent.change(form.getByLabelText('Check-in'), { target: { value: addDays(TODAY, 5) } })
+    expect(form.getByLabelText('Check-out')).toHaveValue(addDays(TODAY, 8))
+  })
+
+  it('saves a past stay entered late, and says so', async () => {
+    const calls = signedIn('reception', { free: ['u1'] })
+    open('#/overview')
+    const form = await quickBooking()
+    fireEvent.change(form.getByLabelText('Check-in'), { target: { value: addDays(TODAY, -10) } })
+    fireEvent.change(form.getByLabelText('Check-out'), { target: { value: addDays(TODAY, -8) } })
+    expect(form.getByText(/^Past stay — entered late/)).toBeInTheDocument()
+    // A past date is not "unavailable": the free unit is still offered.
+    expect(await form.findByRole('radio', { name: /101/ })).toBeChecked()
+    await userEvent.type(form.getByLabelText('Guest name'), 'Asha')
+    await userEvent.click(form.getByRole('button', { name: 'Save booking' }))
+    await form.findByText('Booking LV-1009 added')
+    expect(posted(calls)[0]).toMatchObject({
+      start_date: addDays(TODAY, -10),
+      end_date: addDays(TODAY, -8),
+    })
+  })
+
+  it('says when the guest has already arrived', async () => {
+    signedIn('owner', { free: ['u1'] })
+    open('#/overview')
+    const form = await quickBooking()
+    fireEvent.change(form.getByLabelText('Check-in'), { target: { value: addDays(TODAY, -1) } })
+    expect(form.getByText('Guest already arrived — entered late.')).toBeInTheDocument()
+  })
+
+  it('refuses a check-out on or before check-in, and dates over two years back', async () => {
+    const calls = signedIn('owner', { free: ['u1'] })
+    open('#/overview')
+    const form = await quickBooking()
+    await form.findByRole('radio', { name: /101/ })
+    await userEvent.type(form.getByLabelText('Guest name'), 'Asha')
+    fireEvent.change(form.getByLabelText('Check-out'), { target: { value: TODAY } })
+    await userEvent.click(form.getByRole('button', { name: 'Save booking' }))
+    expect(await form.findByText('Check-out must be after check-in.')).toBeInTheDocument()
+    fireEvent.change(form.getByLabelText('Check-in'), { target: { value: addDays(TODAY, -800) } })
+    fireEvent.change(form.getByLabelText('Check-out'), { target: { value: addDays(TODAY, -799) } })
+    await userEvent.click(form.getByRole('button', { name: 'Save booking' }))
+    expect(await form.findByText('Check-in can be at most two years back.')).toBeInTheDocument()
+    expect(posted(calls)).toEqual([])
   })
 
   it('asks for a unit when more than one is free', async () => {

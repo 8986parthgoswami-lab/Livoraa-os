@@ -5,26 +5,38 @@ import type { BookingsPage, Entry } from '../../lib/client'
 import { useLoad, useReloadOn, useUnits } from '../../lib/hooks'
 import { useQuick } from '../quick/context'
 import { ENTRIES_CHANGED } from '../quick/remember'
-import { bookingHref } from '../../lib/router'
+import { bookingHref, useRoute } from '../../lib/router'
 import { Button } from '../../ui/Button'
 import { SearchField, SelectField } from '../../ui/Field'
 import { Badge, Card, EmptyState, ErrorNote, PageHeader, Skeleton } from '../../ui/Layout'
 import { Table, type Column } from '../../ui/Table'
 import { rupees } from '../properties/format'
-import { BOOKING_STATUS, BOOKING_TONE, showDay, showNights, SOURCE_LABEL } from './format'
+import {
+  BOOKING_STATUS,
+  BOOKING_TONE,
+  lateEntry,
+  showDay,
+  showNights,
+  SOURCE_LABEL,
+} from './format'
 
 const TABS = [
   ['upcoming', 'Upcoming'],
   ['in_house', 'In-house'],
   ['completed', 'Completed'],
   ['cancelled', 'Cancelled'],
+  ['due', 'Balance due'],
 ] as const
 const PAGE = 50
 
 export function Bookings() {
   const { can, properties, error } = useWorkspace()
   const units = useUnits(properties?.map((p) => p.id))
-  const [tab, setTab] = useState<string>('upcoming')
+  const { query: hashQuery } = useRoute()
+  const asked = hashQuery.get('tab')
+  const [tab, setTab] = useState<string>(
+    TABS.some(([id]) => id === asked) ? (asked as string) : 'upcoming',
+  )
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [propertyId, setPropertyId] = useState('')
@@ -45,7 +57,8 @@ export function Bookings() {
   const page = useLoad<BookingsPage>(`/bookings?${params}`)
   useReloadOn(ENTRIES_CHANGED, page.reload)
   const problem = error ?? units.error ?? page.error
-  const property = (e: Entry) => properties?.find((p) => p.id === e.property_id)?.name
+  const place = (e: Entry) => properties?.find((p) => p.id === e.property_id)
+  const property = (e: Entry) => place(e)?.name
   const unit = (e: Entry) => units.data?.find((u) => u.id === e.unit_id)?.name
 
   const columns: Column<Entry>[] = [
@@ -56,6 +69,9 @@ export function Bookings() {
         <>
           <a href={bookingHref(e.id)}>{e.guest_name}</a>
           <span className="hint block">{e.reference}</span>
+          {lateEntry(e, place(e)?.timezone ?? 'Asia/Kolkata') && (
+            <span className="late-tag">{lateEntry(e, place(e)?.timezone ?? 'Asia/Kolkata')}</span>
+          )}
         </>
       ),
     },
@@ -87,6 +103,18 @@ export function Bookings() {
       label: 'Total',
       align: 'right',
       render: (e) => (e.total_amount ? rupees(e.total_amount) : '—'),
+    },
+    {
+      label: 'Balance',
+      align: 'right',
+      render: (e) =>
+        e.balance === null || e.balance === undefined ? (
+          '—'
+        ) : Number(e.balance) > 0 ? (
+          <span className="due">{rupees(e.balance)}</span>
+        ) : (
+          'Paid'
+        ),
     },
   ]
 
@@ -155,9 +183,13 @@ export function Bookings() {
           </EmptyState>
         ) : (
           <EmptyState icon={CalendarCheck} title="No bookings here">
-            {tab === 'in_house' || tab === 'completed'
-              ? 'Check-in and check-out are not available yet.'
-              : 'Bookings will be listed here.'}
+            {tab === 'in_house'
+              ? 'Check-in is not available yet.'
+              : tab === 'completed'
+                ? 'Stays whose check-out day has passed are listed here.'
+                : tab === 'due'
+                  ? 'Every booking with an amount set is paid in full.'
+                  : 'Bookings will be listed here.'}
           </EmptyState>
         )}
       </Card>

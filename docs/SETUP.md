@@ -181,6 +181,27 @@ docker compose down              # remove container, keep data volume
 docker compose down -v           # DESTRUCTIVE: deletes all local database data
 ```
 
+### Backups (do this before every database update)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
+```
+
+This writes `backups\livoraa_os-<UTC time>.dump`, then proves the file can be restored: it restores
+it into a temporary database, compares the row count of every table with the live database, and
+removes the temporary database. The live database is only read. The file holds real guest details,
+stays on this PC and is ignored by Git; copy it somewhere safe (an encrypted drive), not to chat or
+e-mail.
+
+**Restoring replaces the whole database with the backup. Everything entered after the backup is
+lost.** Only with the owner's approval. Stop the API first (Ctrl+C in its window), then:
+
+```powershell
+docker cp backups\livoraa_os-YYYYMMDD-HHMMSS.dump livoraa-os-db-1:/tmp/restore.dump
+docker exec livoraa-os-db-1 pg_restore -U livoraa -d livoraa_os --clean --if-exists --no-owner --exit-on-error /tmp/restore.dump
+docker exec livoraa-os-db-1 rm /tmp/restore.dump
+```
+
 ## Troubleshooting
 
 - **`py -3.12` not found** — install Python 3.12 from python.org (tick "py launcher").

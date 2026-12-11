@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.middleware import MAX_JSON_BYTES
 from app.db.session import get_engine
-from app.models import AuditLog, CalendarEntry, IcalFeed, Photo, Unit, User
+from app.models import AuditLog, CalendarEntry, Expense, IcalFeed, Payment, Photo, Unit, User
 from app.services import audit, ical
 from tests.integration.conftest import SignIn, Tenant, unique
 
@@ -70,6 +70,16 @@ ACCESS: dict[tuple[str, str], set[str]] = {
     ("POST", U + "/ical/feeds"): {OW},
     ("POST", "/api/ical/feeds/{feed_id}/sync"): {OW},
     ("POST", "/api/ical/feeds/{feed_id}/remove"): {OW},
+    # Milestone 4B. PRD section 4: reception records payments; expenses and money are owner and
+    # manager only.
+    ("GET", "/api/bookings/{entry_id}/money"): {OW, M, R},
+    ("POST", "/api/bookings/{entry_id}/payments"): {OW, M, R},
+    ("POST", "/api/payments/{payment_id}/void"): {OW, M},
+    ("GET", "/api/payments"): {OW, M},
+    ("POST", "/api/expenses"): {OW, M},
+    ("GET", "/api/expenses"): {OW, M},
+    ("POST", "/api/expenses/{expense_id}/void"): {OW, M},
+    ("GET", "/api/money/today"): {OW, M},
 }
 OPEN = ("/api/health", "/api/auth/")
 
@@ -104,6 +114,47 @@ def _entry(t: Tenant, n: int, path: str) -> uuid.UUID:
 
 
 NUMBERS = count(500_000)
+AMOUNTS = count(11)
+
+
+def _payment(t: Tenant, n: int) -> uuid.UUID:
+    booking = _entry(t, n, "/payment")
+    with Session(get_engine(), expire_on_commit=False) as db:
+        entry = db.get_one(CalendarEntry, booking)
+        payment = Payment(
+            id=uuid.uuid4(),
+            business_id=t.business.id,
+            property_id=entry.property_id,
+            booking_id=booking,
+            kind="guest",
+            amount=100,
+            mode="cash",
+            paid_on=date.today(),
+            client_key=uuid.uuid4(),
+            recorded_by=t.owner.id,
+        )
+        db.add(payment)
+        db.commit()
+    return payment.id
+
+
+def _expense(t: Tenant, n: int) -> uuid.UUID:
+    prop = t.p1 if n == 1 else t.p2
+    expense = Expense(
+        id=uuid.uuid4(),
+        business_id=t.business.id,
+        property_id=prop.id,
+        category="other",
+        amount=50,
+        mode="cash",
+        spent_on=date.today(),
+        client_key=uuid.uuid4(),
+        created_by=t.owner.id,
+    )
+    with Session(get_engine(), expire_on_commit=False) as db:
+        db.add(expense)
+        db.commit()
+    return expense.id
 
 
 def _feed(t: Tenant, n: int) -> uuid.UUID:
@@ -160,6 +211,8 @@ def _call(
         user_id=t.housekeeping.id,
         entry_id=_entry(t, n, path) if "{entry_id}" in path else "",
         feed_id=_feed(t, n) if "{feed_id}" in path else "",
+        payment_id=_payment(t, n) if "{payment_id}" in path else "",
+        expense_id=_expense(t, n) if "{expense_id}" in path else "",
     )
     start = next(DAYS)
     span = {"start": start.isoformat(), "end": (start + timedelta(days=1)).isoformat()}
@@ -173,6 +226,8 @@ def _call(
         "/api/calendar": {"start": span["start"], "property_id": str(prop.id)},
         "/api/availability": span | {"property_id": str(prop.id)},
         "/api/bookings": {"property_id": str(prop.id)},
+        "/api/payments": span | {"property_id": str(prop.id)},
+        "/api/expenses": span | {"property_id": str(prop.id)},
     }
     bodies: dict[tuple[str, str], Any] = {
         ("POST", "/api/cities"): {"name": unique("C"), "state": "S"},
@@ -198,6 +253,20 @@ def _call(
             "source": "airbnb",
             "url": f"https://calendar.example.test/{uuid.uuid4()}",
         },
+        ("POST", "/api/bookings/{entry_id}/payments"): {
+            "amount": str(next(AMOUNTS)),
+            "mode": "cash",
+            "client_key": str(uuid.uuid4()),
+        },
+        ("POST", "/api/payments/{payment_id}/void"): {"reason": "Test"},
+        ("POST", "/api/expenses"): {
+            "property_id": str(prop.id),
+            "category": "other",
+            "amount": str(next(AMOUNTS)),
+            "mode": "cash",
+            "client_key": str(uuid.uuid4()),
+        },
+        ("POST", "/api/expenses/{expense_id}/void"): {"reason": "Test"},
     }
     body = bodies.get((method, path))
     if (method, path) == ("POST", P + "/photos"):
@@ -231,11 +300,21 @@ def test_every_role_on_every_route(role: str, a: Tenant, sign_in: SignIn) -> Non
 
 
 # Routes that name a property in the path, the query or the request.
-NAMED_IN_REQUEST = {"/api/calendar", "/api/availability", "/api/bookings", "/api/blocks"}
+NAMED_IN_REQUEST = {
+    "/api/calendar",
+    "/api/availability",
+    "/api/bookings",
+    "/api/blocks",
+    "/api/payments",
+    "/api/expenses",
+}
 SCOPED = [
     k
     for k in ACCESS
-    if any(x in k[1] for x in ("{property_id}", "{entry_id}", "{feed_id}"))
+    if any(
+        x in k[1]
+        for x in ("{property_id}", "{entry_id}", "{feed_id}", "{payment_id}", "{expense_id}")
+    )
     or k[1] in NAMED_IN_REQUEST
 ]
 

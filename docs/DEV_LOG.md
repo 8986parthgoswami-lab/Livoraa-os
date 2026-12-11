@@ -233,3 +233,32 @@
 **Limits:** calendar day cells on phones are 38–47 points wide (target 48); remembered choices are per device; the service worker does not run under Playwright's WebKit on Windows; no update banner (a new version shows on the next launch).
 
 **Next:** owner review and iPhone checklist; decisions on 4B–4D (proposal section 9). Voucher template not committed pending confirmation that the guest name on it is fictional.
+
+## 2026-12-10 — Milestone 4A committed; owner's iPhone check
+**Commit:** `fccacf5` (55 files). Excluded: `docs/refrence/` (voucher reference; its sample guest name is fictional per the owner, but its photo and logo are not yet approved assets). Staged content scanned: no secrets, `.env` files, test logins, certificates or real guest data. Before committing: backend **304 passed**, frontend **86 passed**, 0 skipped.
+
+**Physical iPhone test (owner, iPhone 17 Pro Max, home Wi-Fi, plain HTTP):** all applicable checks in `docs/MANUAL_CHECKS_4A.md` passed, including booking and mobile navigation. **Outstanding:** HTTPS-dependent steps 2, 3 and 14; no certificate installed. **Unavailable:** booking times (steps 9 and 10), so the 45-second target is unconfirmed; the device's reported screen size was not recorded.
+
+**Next:** Milestone 4B not started; waits for explicit owner approval.
+
+## 2026-12-10/11 — Milestone 4B: payments, expenses, today's money; past stays entered late
+**Scope:** owner approved 4B only (requirements 1–10); vouchers (4C) not started; no housekeeping workflows. Mid-milestone the owner reported past check-in dates could not be chosen and decided: two years back, separate Check-in and Check-out fields, "Past stay — entered late", kept out of Upcoming, entry time recorded apart.
+
+**Before any database change:** `scripts/backup-db.ps1` (new) made `backups/livoraa_os-20261210-150233.dump` and proved it restores (row counts match per table). `backups/` is Git-ignored.
+
+**Built:** migration 0005 (payments, expenses; additive); money rules in `app/services/money.py`; API `app/api/finance.py` (8 routes); booking list/detail carry received and balance; Balance due tab; past-stay rules (`end_date` before the property's today = past; two-year window); Quick Record Payment, Quick Add Expense, booking Money card with void, Money screen, Overview money cards; date fields styled for iPhone Safari. Decisions: DECISIONS.md "Milestone 4B" and "Past stays entered late".
+
+**Verified (test database only):**
+- Backend: ruff, format and mypy clean; pytest **347 passed, 0 failed, 0 skipped** (new: `test_money.py`, `test_past_stays.py`; every role on every money route in `test_security.py`). Migration up/down/up and `alembic check` clean on the test database.
+- Frontend: format, oxlint, tsc, build passed; vitest **98 passed, 0 failed** (new `money.test.tsx`; quick tests updated for the date fields).
+- Browser (`scripts/e2e.ps1`, run one screen size at a time because full runs were stopped twice by Claude Code for low PC memory): **165 passed, 9 skipped, 0 failed** of 174. Skips are the existing by-design ones (service worker under WebKit ×4; slow-4G timing except small Android ×5).
+- Taps (typing not counted), phones and iPad / desktop: record payment of the full balance **4 / 3** (target ≤ 4); add expense with property remembered **5 / 4** (target ≤ 5), first time 6 / 5; past stay with both dates chosen 8 / 7.
+- Duplicate payment needs "Yes, record it"; voiding takes it out of the Money screen and Overview totals — passed at all six sizes. Reception: guest payments only, no expenses, Money screen or commission; `/api/money/today` returns 403.
+
+**Mistakes made and fixed:** migration created a foreign key before its unique key, then its downgrade dropped them in the wrong order; a helper summed commission into gross (replaced before release); amounts returned as "750" not "750.00"; a crash editing a booking without a check-in in the request; Upcoming and Completed disagreed with the Overview count for stays leaving today; a browser test left the payment form open. **Real bug found by the browser tests:** large amounts (₹12,34,567.00) on Overview widened the page on a 360 px phone, which zoomed out and made the + button untappable; figures now shrink and wrap, with a layout test.
+
+**Not verified:** the iPhone's own date picker (Playwright WebKit on Windows has none) and all money flows on a real phone — owner checklist `docs/MANUAL_CHECKS_4B.md`. Migration 0005 **not applied to the live database.** The live database gained owner entries (2 calendar entries, 8 activity rows) after the backup, so a fresh backup is needed before applying it.
+
+**Not built (later milestones):** receipts/invoices, refunds, bill photos, profit reports, OTA payout expectations.
+
+**Next:** owner review; on approval, fresh backup then `alembic upgrade head` on the live database. 4C not started.

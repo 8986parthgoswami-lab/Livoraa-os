@@ -1,8 +1,12 @@
 import { useState } from 'react'
-import { Pencil, SearchX, UserX, X } from 'lucide-react'
+import { Ban, History, IndianRupee, Pencil, SearchX, UserX, X } from 'lucide-react'
 import { useWorkspace } from '../../app/workspace'
-import { api, type AuditEntry, type Entry } from '../../lib/client'
-import { useAction, useLoad, useUnits } from '../../lib/hooks'
+import { api, type AuditEntry, type BookingMoney, type Entry, type Payment } from '../../lib/client'
+import { useAction, useLoad, useReloadOn, useUnits } from '../../lib/hooks'
+import { useQuick } from '../quick/context'
+import { MONEY_CHANGED } from '../quick/remember'
+import { VoidDialog } from '../money/Money'
+import { KIND_LABEL, MODE_LABEL } from '../money/format'
 import { unitHref } from '../../lib/router'
 import { Button } from '../../ui/Button'
 import { ConfirmButton, Dialog } from '../../ui/Dialog'
@@ -15,7 +19,9 @@ import { BookingForm } from './BookingForm'
 import {
   BOOKING_STATUS,
   BOOKING_TONE,
+  lateEntry,
   showDates,
+  showMoment,
   showDay,
   showNights,
   SOURCE_LABEL,
@@ -26,6 +32,13 @@ export function BookingDetail({ id }: { id: string }) {
   const { can, properties } = useWorkspace()
   const booking = useLoad<Entry>(`/bookings/${encodeURIComponent(id)}`)
   const history = useLoad<AuditEntry[]>(`/bookings/${encodeURIComponent(id)}/history`)
+  const money = useLoad<BookingMoney>(`/bookings/${encodeURIComponent(id)}/money`)
+  const reloadMoney = () => {
+    money.reload()
+    history.reload()
+  }
+  useReloadOn(MONEY_CHANGED, reloadMoney)
+  const quick = useQuick()
   const units = useUnits(properties?.map((p) => p.id))
   const [open, setOpen] = useState<'edit' | 'cancel'>()
   const { busy, error, run } = useAction()
@@ -62,7 +75,9 @@ export function BookingDetail({ id }: { id: string }) {
     setOpen(undefined)
     booking.reload()
     history.reload()
+    money.reload()
   }
+  const late = lateEntry(e, property?.timezone ?? 'Asia/Kolkata')
   return (
     <>
       <PageHeader
@@ -70,6 +85,11 @@ export function BookingDetail({ id }: { id: string }) {
         subtitle={`${e.reference} · ${showDates(e)} · ${showNights(e)}`}
         badge={<Badge tone={BOOKING_TONE[e.status]}>{BOOKING_STATUS[e.status]}</Badge>}
       >
+        {can('payment.record') && (
+          <Button icon={IndianRupee} onClick={() => quick.open('payment', { bookingId: e.id })}>
+            Record payment
+          </Button>
+        )}
         {manage && (
           <Button icon={X} className="btn-danger-text" onClick={() => setOpen('cancel')}>
             Cancel booking
@@ -105,6 +125,13 @@ export function BookingDetail({ id }: { id: string }) {
         )}
       </PageHeader>
       <ErrorNote text={error ?? units.error} />
+      {late && (
+        <p className="note note-late">
+          <History size={16} aria-hidden="true" />
+          <span>{late}</span>
+        </p>
+      )}
+      <MoneyCard money={money.data} error={money.error} />
       <Card title="Details">
         <dl className="facts facts-row">
           <Fact label="Check-in">
@@ -126,6 +153,9 @@ export function BookingDetail({ id }: { id: string }) {
           <Fact label="Booked through">{SOURCE_LABEL[e.source ?? 'other']}</Fact>
           <Fact label="Total">{e.total_amount && rupees(e.total_amount)}</Fact>
           <Fact label="Reason for cancelling">{e.reason}</Fact>
+          <Fact label="Entered">
+            {showMoment(e.created_at, property?.timezone ?? 'Asia/Kolkata')}
+          </Fact>
         </dl>
         {e.notes && (
           <div>
@@ -209,5 +239,103 @@ function CancelDialog({
         </div>
       </form>
     </Dialog>
+  )
+}
+
+/** Booking amount, what was received and what is due, kept apart (docs/DECISIONS.md, 4B). */
+function MoneyCard({ money, error }: { money?: BookingMoney; error?: string }) {
+  const { can } = useWorkspace()
+  const [voiding, setVoiding] = useState<Payment>()
+  if (!money) {
+    return (
+      <Card title="Money">
+        <ErrorNote text={error} />
+        {!error && <Skeleton rows={2} />}
+      </Card>
+    )
+  }
+  const due = money.balance !== null && Number(money.balance) > 0
+  const over = money.balance !== null && Number(money.balance) < 0
+  return (
+    <Card title="Money">
+      <dl className="money-sum">
+        <div>
+          <dt>Booking amount</dt>
+          <dd>{money.total ? rupees(money.total) : 'Not set'}</dd>
+        </div>
+        <div>
+          <dt>Received</dt>
+          <dd>{rupees(money.received)}</dd>
+        </div>
+        <div>
+          <dt>{over ? 'Received too much' : 'Balance'}</dt>
+          <dd className={due ? 'due' : ''}>
+            {money.balance === null
+              ? '—'
+              : over
+                ? rupees(money.balance.replace('-', ''))
+                : due
+                  ? rupees(money.balance)
+                  : 'Paid in full'}
+          </dd>
+        </div>
+        {money.commission !== null && (
+          <div>
+            <dt>Commission</dt>
+            <dd>{rupees(money.commission)}</dd>
+          </div>
+        )}
+        {money.net !== null && (
+          <div>
+            <dt>Net to you</dt>
+            <dd>{rupees(money.net)}</dd>
+          </div>
+        )}
+      </dl>
+      {money.payments.length > 0 && (
+        <ul className="list money-list">
+          {money.payments.map((p) => (
+            <li key={p.id} className={p.voided_at ? 'voided' : ''}>
+              <div className="money-row">
+                <div>
+                  <strong className="block">
+                    {p.kind === 'commission' ? '− ' : ''}
+                    {rupees(p.amount)}
+                    {p.deducted && Number(p.deducted) > 0 && (
+                      <span className="hint"> + {rupees(p.deducted)} kept by the channel</span>
+                    )}
+                  </strong>
+                  <span className="block secondary">
+                    {KIND_LABEL[p.kind]}
+                    {p.party && ` · ${p.party}`} · {MODE_LABEL[p.mode]}
+                    {p.reference && ` · Ref ${p.reference}`}
+                  </span>
+                  <span className="hint block">
+                    Paid {showDay(p.paid_on)} · recorded by {p.recorded_by_name ?? '—'}
+                  </span>
+                  {p.voided_at && (
+                    <span className="block field-error">
+                      Voided by {p.voided_by_name}: {p.void_reason}
+                    </span>
+                  )}
+                </div>
+                {can('payment.manage') && !p.voided_at && (
+                  <Button className="btn-small" icon={Ban} onClick={() => setVoiding(p)}>
+                    Void
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {voiding && (
+        <VoidDialog
+          what={rupees(voiding.amount)}
+          path={`/payments/${voiding.id}/void`}
+          onClose={() => setVoiding(undefined)}
+        />
+      )}
+    </Card>
   )
 }

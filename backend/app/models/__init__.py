@@ -26,6 +26,13 @@ from app.models.entities import (
     UnitStatus,
     User,
 )
+from app.models.finance import (
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentKind,
+    PayMode,
+)
 
 __all__ = [
     "Alert",
@@ -37,10 +44,15 @@ __all__ = [
     "City",
     "EntryKind",
     "EntryStatus",
+    "Expense",
+    "ExpenseCategory",
     "IcalExport",
     "IcalFeed",
     "LoginAttempt",
     "LoginOtp",
+    "PayMode",
+    "Payment",
+    "PaymentKind",
     "Photo",
     "Property",
     "PropertyAssignment",

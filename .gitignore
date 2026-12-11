@@ -36,3 +36,6 @@ tmp/
 .cache/
 # Guest ID documents and uploads must never be committed
 uploads/
+
+# Database backups (contain real guest data)
+backups/

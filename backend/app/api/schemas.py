@@ -17,7 +17,18 @@ from pydantic import (
 )
 
 from app.core.security import normalize_email, normalize_phone
-from app.models import Alert, EntryKind, EntryStatus, Role, Source, UnitKind, UnitStatus
+from app.models import (
+    Alert,
+    EntryKind,
+    EntryStatus,
+    ExpenseCategory,
+    PaymentKind,
+    PayMode,
+    Role,
+    Source,
+    UnitKind,
+    UnitStatus,
+)
 
 
 def _tz(value: str) -> str:
@@ -114,6 +125,21 @@ Timezone = Annotated[str, AfterValidator(_tz)]
 Guests = Annotated[int, BeforeValidator(_not_bool), Field(ge=1, le=100)]
 Day = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 1, 1))]
 Password = Annotated[str, Field(min_length=1, max_length=256)]
+# Rupees, more than zero. Sent as text ("2500.50") so no rounding happens on the way.
+_CENT = Decimal("0.01")
+Amount = Annotated[
+    Decimal,
+    Field(gt=0, le=10_000_000, max_digits=12, decimal_places=2),
+    AfterValidator(lambda v: v.quantize(_CENT)),
+]
+AmountOrZero = Annotated[
+    Decimal,
+    Field(ge=0, le=10_000_000, max_digits=12, decimal_places=2),
+    AfterValidator(lambda v: v.quantize(_CENT)),
+]
+Short = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=_PRINTABLE)
+]
 
 
 class In(BaseModel):
@@ -369,6 +395,11 @@ class EntryOut(Out):
     overlapping: bool
     alert: Alert | None
     alert_dismissed: bool
+    # Bookings only, filled where a screen needs them (see app.services.money).
+    received: Decimal | None = None
+    balance: Decimal | None = None
+    # When the entry was saved (UTC), apart from the stay dates. Shows a stay entered late.
+    created_at: datetime
 
 
 class CalendarOut(BaseModel):
@@ -432,3 +463,118 @@ class IcalOut(BaseModel):
     reachable: bool
     sync_minutes: int
     feeds: list[FeedOut]
+
+
+# --- Money (Milestone 4B) ----------------------------------------------------------------------
+
+
+class PaymentIn(In):
+    kind: PaymentKind = PaymentKind.GUEST
+    amount: Amount
+    # Channel payouts only: commission the channel kept back.
+    deducted: AmountOrZero = Decimal(0)
+    mode: PayMode
+    party: Short | None = None
+    # The property's own date. Default: today there.
+    paid_on: Day | None = None
+    reference: Short | None = None
+    note: Note | None = None
+    # Made once per form by the app. Sending the same key again never adds a second entry.
+    client_key: uuid.UUID
+    # Record it even though one just like it exists (same booking, kind, amount and day).
+    allow_duplicate: bool = False
+
+
+class ExpenseIn(In):
+    property_id: uuid.UUID
+    category: ExpenseCategory
+    amount: Amount
+    mode: PayMode
+    spent_on: Day | None = None
+    note: Note | None = None
+    client_key: uuid.UUID
+    allow_duplicate: bool = False
+
+
+class VoidIn(In):
+    reason: Note
+
+
+class PaymentOut(BaseModel):
+    id: uuid.UUID
+    booking_id: uuid.UUID
+    booking_reference: str | None
+    guest_name: str | None
+    property_id: uuid.UUID
+    kind: PaymentKind
+    amount: Decimal
+    # Hidden (None) from people who may not see commissions.
+    deducted: Decimal | None
+    mode: PayMode
+    party: str | None
+    paid_on: date
+    reference: str | None
+    note: str | None
+    recorded_by_name: str | None
+    created_at: datetime
+    voided_at: datetime | None
+    voided_by_name: str | None
+    void_reason: str | None
+
+
+class BookingMoneyOut(BaseModel):
+    total: Decimal | None
+    received: Decimal
+    balance: Decimal | None
+    # None for people who may not see commissions.
+    commission: Decimal | None
+    net: Decimal | None
+    payments: list[PaymentOut]
+
+
+class PaymentsPage(BaseModel):
+    payments: list[PaymentOut]
+    gross: Decimal
+    commission: Decimal
+    net: Decimal
+    more: bool
+
+
+class ExpenseOut(BaseModel):
+    id: uuid.UUID
+    property_id: uuid.UUID
+    category: ExpenseCategory
+    amount: Decimal
+    mode: PayMode
+    spent_on: date
+    note: str | None
+    created_by_name: str | None
+    created_at: datetime
+    voided_at: datetime | None
+    voided_by_name: str | None
+    void_reason: str | None
+
+
+class ExpensesPage(BaseModel):
+    expenses: list[ExpenseOut]
+    total: Decimal
+    more: bool
+
+
+class PropertyMoneyOut(BaseModel):
+    property_id: uuid.UUID
+    day: date
+    # Money that actually came in today (guest + channel payouts).
+    money_in: Decimal
+    spent: Decimal
+    # Balances still owed on live bookings, and how many bookings.
+    due: Decimal
+    due_count: int
+
+
+class MoneyTodayOut(BaseModel):
+    properties: list[PropertyMoneyOut]
+    money_in: Decimal
+    spent: Decimal
+    due: Decimal
+    due_count: int

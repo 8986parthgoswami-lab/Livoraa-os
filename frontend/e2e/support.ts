@@ -53,7 +53,7 @@ export function counter() {
 export async function openQuick(
   page: Page,
   count: ReturnType<typeof counter>,
-  action: 'Add booking' | 'Block dates',
+  action: 'Add booking' | 'Block dates' | 'Record payment' | 'Add expense',
 ) {
   if (hasTabBar(page)) {
     await count.tap(
@@ -107,4 +107,43 @@ export async function smallTargets(page: Page, min: number) {
 /** True when the page can be dragged sideways. */
 export async function scrollsSideways(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+}
+
+/** A date n days from today at the property (India), as "2026-12-10". */
+export function day(n: number): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  return new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+}
+
+export const HEADERS = { 'X-Livoraa-Request': '1' }
+
+/** Makes a booking through the API (fake data, test database) and returns its id. */
+export async function makeBooking(
+  page: Page,
+  o: { property: string; unit: string; start: number; end: number; total?: string; guest: string },
+): Promise<string> {
+  const properties = (await (await page.request.get('/api/properties')).json()) as {
+    id: string
+    name: string
+  }[]
+  const prop = properties.find((x) => x.name === o.property)!
+  const units = (await (await page.request.get(`/api/properties/${prop.id}/units`)).json()) as {
+    id: string
+    name: string
+  }[]
+  const res = await page.request.post('/api/bookings', {
+    headers: HEADERS,
+    data: {
+      property_id: prop.id,
+      unit_id: units.find((u) => u.name === o.unit)!.id,
+      start_date: day(o.start),
+      end_date: day(o.end),
+      guest_name: o.guest,
+      guests_count: 1,
+      source: 'direct',
+      ...(o.total ? { total_amount: o.total } : {}),
+    },
+  })
+  expect(res.status()).toBe(201)
+  return ((await res.json()) as { id: string }).id
 }

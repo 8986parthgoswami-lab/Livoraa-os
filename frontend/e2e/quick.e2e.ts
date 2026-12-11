@@ -13,7 +13,8 @@ test.describe.serial('owner: quick add booking', () => {
     const form = page.getByRole('dialog', { name: 'New booking' })
     // The main button stays on screen without scrolling, on every size.
     await expect(form.getByRole('button', { name: 'Save booking' })).toBeInViewport()
-    await expect(form.getByRole('radio', { name: /Today/ })).toBeChecked()
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+    await expect(form.getByLabel('Check-in')).toHaveValue(today)
 
     await count.tap(form.locator('.chip', { hasText: 'Garden House' }))
     await count.tap(form.locator('.chip', { hasText: '101' }))

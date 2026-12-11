@@ -42,6 +42,7 @@ const entry = (more: Partial<Entry> = {}): Entry => ({
   overlapping: false,
   alert: null,
   alert_dismissed: false,
+  created_at: new Date().toISOString(),
   ...more,
 })
 
@@ -123,7 +124,7 @@ describe('calendar', () => {
     expect(screen.getAllByRole('button', { name: /101, .* free/ })).toHaveLength(12)
     await userEvent.click(screen.getAllByRole('button', { name: /101, .* free/ })[0])
     const dialog = await screen.findByRole('dialog', { name: 'New booking' })
-    expect(within(dialog).getByRole('radio', { name: /Today/ })).toBeChecked()
+    expect(within(dialog).getByLabelText('Check-in')).toHaveValue(TODAY)
     expect(within(dialog).getByText('1 night')).toBeInTheDocument()
     expect(await within(dialog).findByRole('radio', { name: /101/ })).toBeChecked()
     await userEvent.type(within(dialog).getByLabelText('Guest name'), 'Asha')

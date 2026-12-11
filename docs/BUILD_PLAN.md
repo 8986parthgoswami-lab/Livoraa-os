@@ -28,10 +28,20 @@ Block dates), one-screen Quick Add Booking, installable app (icons, iPhone tags,
 app files only), install help, HTTPS option for phone testing, Playwright browser tests with tap counts.
 **Acceptance:** booking in ≤ 8 taps (not counting typing) at 360–440 px; no sideways scrolling; installs on the owner's iPhone.
 
-**Status:** built and tested in browsers; owner's real-iPhone check pending. No database change.
+**Status:** built and tested in browsers. Physical iPhone 17 Pro Max check by the owner completed 2026-12-10 over home Wi-Fi without HTTPS: all applicable checks passed; HTTPS-dependent checks (install, full-screen app, offline message) outstanding; booking times not recorded. No database change.
 
-**Proposed next, awaiting owner approval:** 4B payments, expenses and today's money; 4C booking
-vouchers (template received 2026-12-10, field sign-off first); 4D the Guests milestone below.
+## 4B — Payments, expenses and today's money (approved 2026-12-10)
+Quick Record Payment (guest payments, channel payouts with kept-back commission, commissions paid),
+Quick Add Expense, booking amount / received / balance / commission / net kept apart, Balance due
+tab, Money screen, Overview money, void with reason, activity log, role permissions. Also: past
+stays entered late (two years back, separate check-in and check-out fields, kept out of Upcoming).
+**Acceptance:** payment ≤ 4 taps, expense ≤ 5 taps; totals tie exactly to entries; no double
+counting; every role tested on every money route.
+
+**Status:** built and tested on the test database. **Migration 0005 not yet applied to the live
+database** (owner to approve after the results). Owner's iPhone checks: `docs/MANUAL_CHECKS_4B.md`.
+
+**Next, awaiting owner approval:** 4C booking vouchers, then 4D the Guests milestone below.
 
 ## 4 — Guests and stay workflow
 Guest profile matching by phone, stay history, notes, preferences, secure ID upload, check-in/check-out and event-driven unit status.

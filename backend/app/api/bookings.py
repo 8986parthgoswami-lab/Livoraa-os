@@ -1,11 +1,12 @@
 """Bookings, date blocks, the calendar and calendar conflicts."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, Date, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Context, Db, require
@@ -25,7 +26,17 @@ from app.api.schemas import (
     SummaryOut,
 )
 from app.core.permissions import Capability, capabilities_for
-from app.models import AuditLog, CalendarEntry, EntryKind, EntryStatus, Property, Unit, User
+from app.models import (
+    AuditLog,
+    CalendarEntry,
+    EntryKind,
+    EntryStatus,
+    Payment,
+    PaymentKind,
+    Property,
+    Unit,
+    User,
+)
 from app.models.calendar import LIVE
 from app.services import audit
 from app.services.bookings import (
@@ -39,6 +50,7 @@ from app.services.bookings import (
     reference,
     visible_entries,
 )
+from app.services.money import due_bookings, figures_for
 from app.services.scope import get_property, visible_properties
 
 router = APIRouter(prefix="/api", tags=["bookings"])
@@ -48,6 +60,9 @@ Creator = Annotated[Context, Depends(require(Capability.BOOKING_CREATE))]
 Manager = Annotated[Context, Depends(require(Capability.BOOKING_MANAGE))]
 
 MAX_DAYS = 62
+# Owner decision 2026-12-10: stays may be entered up to two years late, and booked two years ahead.
+DAYS_BACK = 730
+DAYS_AHEAD = 730
 PAGE = 50
 OPEN = ("confirmed", "checked_in")
 # What reception may change on a booking (PRD section 4: "limited edits").
@@ -56,9 +71,7 @@ MAY_BE_EMPTY = {"guest_phone", "total_amount", "notes"}
 # Log entries can never be removed, so a guest's name and phone are recorded as "changed" only.
 PRIVATE = {"guest_name", "guest_phone"}
 TABS = {
-    "upcoming": ("confirmed",),
     "in_house": ("checked_in",),
-    "completed": ("checked_out",),
     "cancelled": ("cancelled", "no_show"),
 }
 
@@ -67,8 +80,49 @@ def _out(entry: CalendarEntry) -> EntryOut:
     return EntryOut.model_validate(entry).model_copy(update={"reference": reference(entry)})
 
 
+def _with_money(db: Session, entries: Sequence[CalendarEntry]) -> list[EntryOut]:
+    """Bookings with what was received and what is still due (one extra query in all)."""
+    figures = figures_for(db, entries)
+    return [
+        _out(e).model_copy(
+            update={"received": figures[e.id].gross, "balance": figures[e.id].balance}
+        )
+        for e in entries
+    ]
+
+
 def _plain(value: object) -> object:
     return None if value is None else str(value)
+
+
+def _property_today() -> Any:
+    """Each booking's property's own date today, inside a query."""
+    return (
+        select(cast(func.timezone(Property.timezone, func.now()), Date))
+        .where(Property.id == CalendarEntry.property_id)
+        .correlate(CalendarEntry)
+        .scalar_subquery()
+    )
+
+
+def _tab(tab: str) -> ColumnElement[bool]:
+    """A confirmed stay whose check-out day has gone by is a past stay: it belongs with completed
+    stays, not Upcoming, even before check-out is recorded (owner decision 2026-12-10). A stay
+    leaving today is still today's departure."""
+    status = CalendarEntry.status
+    if tab == "upcoming":
+        return and_(status == "confirmed", CalendarEntry.end_date >= _property_today())
+    if tab == "completed":
+        past = and_(status == "confirmed", CalendarEntry.end_date < _property_today())
+        return or_(status == "checked_out", past)
+    return status.in_(TABS[tab])
+
+
+def _check_window(start: date, prop: Property) -> None:
+    if not -DAYS_BACK <= (start - local_today(prop)).days <= DAYS_AHEAD:
+        raise HTTPException(
+            422, "Check-in must be within the last two years or the next two years."
+        )
 
 
 def _check_dates(start: date, end: date) -> None:
@@ -203,7 +257,9 @@ def _matches(text: str) -> ColumnElement[bool]:
 def list_bookings(
     ctx: Viewer,
     db: Db,
-    tab: Annotated[str, Query(pattern="^(upcoming|in_house|completed|cancelled)$")] = "upcoming",
+    tab: Annotated[
+        str, Query(pattern="^(upcoming|in_house|completed|cancelled|due)$")
+    ] = "upcoming",
     q: Annotated[str, Query(max_length=120)] = "",
     property_id: uuid.UUID | None = None,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
@@ -213,13 +269,21 @@ def list_bookings(
     if property_id is not None:
         stmt = stmt.where(CalendarEntry.property_id == get_property(db, ctx, property_id).id)
     query = q.replace("\x00", "").strip()
-    stmt = stmt.where(_matches(query) if query else CalendarEntry.status.in_(TABS[tab]))
-    soonest_first = tab in ("upcoming", "in_house") and not query
+    if query:
+        stmt = stmt.where(_matches(query))
+    elif tab == "due":
+        # Live bookings with a known amount not yet fully received (app.services.money).
+        stmt = stmt.where(
+            CalendarEntry.id.in_(due_bookings(ctx).with_only_columns(CalendarEntry.id))
+        )
+    else:
+        stmt = stmt.where(_tab(tab))
+    soonest_first = tab in ("upcoming", "in_house", "due") and not query
     order = CalendarEntry.start_date.asc() if soonest_first else CalendarEntry.start_date.desc()
     rows = db.scalars(
         stmt.order_by(order, CalendarEntry.number).offset(offset).limit(PAGE + 1)
     ).all()
-    return BookingsPage(bookings=[_out(e) for e in rows[:PAGE]], more=len(rows) > PAGE)
+    return BookingsPage(bookings=_with_money(db, rows[:PAGE]), more=len(rows) > PAGE)
 
 
 @router.get("/bookings/summary")
@@ -242,15 +306,15 @@ def bookings_summary(ctx: Viewer, db: Db) -> SummaryOut:
         ).with_only_columns(CalendarEntry.id)
         total += db.scalar(select(func.count()).select_from(current.subquery())) or 0
     return SummaryOut(
-        arrivals=[_out(e) for e in arrivals],
-        departures=[_out(e) for e in departures],
+        arrivals=_with_money(db, arrivals),
+        departures=_with_money(db, departures),
         open_bookings=total,
     )
 
 
 @router.get("/bookings/{entry_id}")
 def read_booking(entry_id: uuid.UUID, ctx: Viewer, db: Db) -> EntryOut:
-    return _out(get_entry(db, ctx, entry_id, EntryKind.BOOKING))
+    return _with_money(db, [get_entry(db, ctx, entry_id, EntryKind.BOOKING)])[0]
 
 
 @router.get("/bookings/{entry_id}/history")
@@ -262,7 +326,18 @@ def booking_history(entry_id: uuid.UUID, ctx: Viewer, db: Db) -> list[HistoryOut
             User,
             (User.id == AuditLog.actor_user_id) & (User.business_id == AuditLog.business_id),
         )
-        .where(AuditLog.business_id == ctx.business_id, AuditLog.entity_id == entry.id)
+        .where(
+            AuditLog.business_id == ctx.business_id,
+            # The booking's own changes and the money recorded on it.
+            or_(
+                AuditLog.entity_id == entry.id,
+                AuditLog.entity_id.in_(
+                    select(Payment.id).where(
+                        Payment.business_id == ctx.business_id, Payment.booking_id == entry.id
+                    )
+                ),
+            ),
+        )
         .order_by(AuditLog.id.desc())
         .limit(200)
     ).all()
@@ -275,9 +350,14 @@ def booking_history(entry_id: uuid.UUID, ctx: Viewer, db: Db) -> list[HistoryOut
             )
         )
     }
+    sees_money = Capability.MONEY_VIEW in capabilities_for(ctx.role)
     out = []
     for log, name in rows:
-        hidden = ("property_id", "unit_id", "reference")
+        # Channel payouts and commissions are for people who may see the business's margins.
+        money_detail = log.details.get("kind") != PaymentKind.GUEST.value
+        if log.action.startswith("payment.") and money_detail and not sees_money:
+            continue
+        hidden = ("property_id", "unit_id", "reference", "booking_id")
         details = {k: v for k, v in log.details.items() if k not in hidden}
         if isinstance(details.get("moved"), list):
             details["moved"] = [units.get(str(u), "Another unit") for u in details["moved"]]
@@ -300,8 +380,10 @@ def booking_history(entry_id: uuid.UUID, ctx: Viewer, db: Db) -> list[HistoryOut
 def create_booking(body: BookingIn, ctx: Creator, db: Db) -> EntryOut:
     prop, unit = bookable_unit(db, ctx, body.property_id, body.unit_id)
     _check_dates(body.start_date, body.end_date)
-    if not -365 <= (body.start_date - local_today(prop)).days <= 730:
-        raise HTTPException(422, "Check-in must be within the last year or the next two years.")
+    _check_window(body.start_date, prop)
+    # Entered after the stay began: a late record of a past or current stay. When it was entered
+    # is the log entry's own time (and the booking's created_at), kept apart from the stay dates.
+    entered_late = body.start_date < local_today(prop)
     values = body.model_dump(exclude={"import_id"}) | {"source": body.source.value}
     if body.import_id is None:
         entry = CalendarEntry(
@@ -339,6 +421,7 @@ def create_booking(body: BookingIn, ctx: Creator, db: Db) -> EntryOut:
             "booking_source": entry.source,
             "total_amount": _plain(entry.total_amount),
             "notes": audit.hide_private(entry.notes),
+            "entered_late": entered_late,
         },
     )
     recheck_conflicts(db, unit.id)
@@ -360,6 +443,9 @@ def update_booking(entry_id: uuid.UUID, body: BookingPatch, ctx: Creator, db: Db
         raise HTTPException(409, "This booking is closed, so it cannot be changed.")
     if body.source is not None:
         changes["source"] = body.source.value
+    new_start = changes.get("start_date")
+    if new_start is not None and new_start != entry.start_date:
+        _check_window(new_start, db.get_one(Property, entry.property_id))
     _patch(db, ctx, entry, changes)
     return _out(entry)
 

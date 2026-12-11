@@ -7,6 +7,7 @@ import {
   DoorOpen,
   LogIn,
   LogOut,
+  ReceiptText,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -16,13 +17,15 @@ import {
   type BookingsSummary,
   type CalendarAlert,
   type Entry,
+  type MoneyToday,
   type Property,
   type Unit,
   type UnitStatus,
 } from '../../lib/client'
 import { useLoad, useReloadOn, useUnits } from '../../lib/hooks'
 import { QuickRow } from '../quick/QuickActions'
-import { ENTRIES_CHANGED } from '../quick/remember'
+import { ENTRIES_CHANGED, MONEY_CHANGED } from '../quick/remember'
+import { rupees } from '../properties/format'
 import { bookingHref, propertyHref } from '../../lib/router'
 import { Avatar, Card, EmptyState, ErrorNote, PageHeader, Skeleton } from '../../ui/Layout'
 import { actionLabel, formatTime } from '../activity/describe'
@@ -100,7 +103,7 @@ export function Overview() {
           value={stays?.open_bookings}
           note="Not ended yet"
         />
-        <Kpi icon={Wallet} label="Pending payments" note="Starts with payments" />
+        {can('money.view') && <MoneyKpis />}
       </dl>
       <div className="grid-2">
         <Card title="Occupancy overview" subtitle="From the status staff set on each unit">
@@ -140,20 +143,58 @@ export function Overview() {
   )
 }
 
+/** Today's money, by each property's own date. Owner and manager only (PRD section 4). */
+function MoneyKpis() {
+  const today = useLoad<MoneyToday>('/money/today')
+  useReloadOn(MONEY_CHANGED, today.reload)
+  useReloadOn(ENTRIES_CHANGED, today.reload)
+  const m = today.data
+  return (
+    <>
+      <Kpi
+        icon={Wallet}
+        label="Money in today"
+        value={m && rupees(m.money_in)}
+        note="Guest payments and channel payouts"
+        href="#/money"
+      />
+      <Kpi
+        icon={ReceiptText}
+        label="Spent today"
+        value={m && rupees(m.spent)}
+        note="Expenses"
+        href="#/money"
+      />
+      <Kpi
+        icon={Wallet}
+        label="Balances due"
+        value={m && rupees(m.due)}
+        note={m && count(m.due_count, 'booking')}
+        href="#/bookings?tab=due"
+      />
+    </>
+  )
+}
+
 function Kpi({
   icon: Icon,
   label,
   value,
   note,
+  href,
 }: {
   icon: LucideIcon
   label: string
-  value?: number
+  value?: number | string
   note?: string
+  /** Makes the whole card a link to the list behind the figure. */
+  href?: string
 }) {
   return (
-    <div className={`card kpi ${value === undefined ? 'kpi-none' : ''}`}>
-      <dt>{label}</dt>
+    <div
+      className={`card kpi ${value === undefined ? 'kpi-none' : ''} ${typeof value === 'string' ? 'kpi-money' : ''} ${href ? 'kpi-link' : ''}`}
+    >
+      <dt>{href ? <a href={href}>{label}</a> : label}</dt>
       <dd className="kpi-figure">
         <span className="kpi-value">{value ?? '—'}</span>
         <span className="kpi-icon">

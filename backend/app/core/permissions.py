@@ -28,6 +28,15 @@ class Capability(StrEnum):
     ICAL_MANAGE = "ical.manage"
     # Owner only: creating units, activating/deactivating, names, unit type, tax rate, new QR codes.
     PROPERTY_ADMIN = "property.admin"
+    # PRD section 4 "Record payments": owner, manager, reception. Money the guest paid directly.
+    PAYMENT_RECORD = "payment.record"
+    # Channel settlements, commissions and voiding entries: owner and manager only.
+    PAYMENT_MANAGE = "payment.manage"
+    # PRD section 4 "Expenses": owner and manager.
+    EXPENSE_MANAGE = "expense.manage"
+    # Money screen, today's money on Overview, commissions and net on bookings. Owner and manager
+    # (assigned properties). Profit reports are a later milestone ("if allowed by owner").
+    MONEY_VIEW = "money.view"
 
 
 _MATRIX: dict[Role, frozenset[Capability]] = {
@@ -43,11 +52,20 @@ _MATRIX: dict[Role, frozenset[Capability]] = {
             Capability.BOOKING_VIEW,
             Capability.BOOKING_CREATE,
             Capability.BOOKING_MANAGE,
+            Capability.PAYMENT_RECORD,
+            Capability.PAYMENT_MANAGE,
+            Capability.EXPENSE_MANAGE,
+            Capability.MONEY_VIEW,
         }
     ),
     # PRD: reception creates bookings with limited edits; price and cancelling need a manager.
     Role.RECEPTION: frozenset(
-        {Capability.PROPERTY_VIEW, Capability.BOOKING_VIEW, Capability.BOOKING_CREATE}
+        {
+            Capability.PROPERTY_VIEW,
+            Capability.BOOKING_VIEW,
+            Capability.BOOKING_CREATE,
+            Capability.PAYMENT_RECORD,
+        }
     ),
     # PRD 3.5: own tasks only (Milestone 6). "Nothing else."
     Role.HOUSEKEEPING: frozenset(),

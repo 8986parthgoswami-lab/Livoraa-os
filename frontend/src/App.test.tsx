@@ -601,7 +601,8 @@ describe('redesigned screens', () => {
     await waitFor(() => expect(value('Open bookings')).toBe('7'))
     expect(value('Today’s check-ins')).toBe('0')
     expect(value('Today’s check-outs')).toBe('0')
-    expect(value('Pending payments')).toBe('—')
+    // No placeholder figures: money appears only for roles that may see it, from real entries.
+    expect(screen.queryByText('Pending payments')).toBeNull()
   })
 
   it.each<[Role, boolean, boolean]>([

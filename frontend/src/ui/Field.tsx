@@ -98,6 +98,10 @@ export function TextField({
   maxLength?: number
   minLength?: number
   inputMode?: 'numeric' | 'decimal'
+  /** Earliest and latest date, for date fields. */
+  min?: string
+  max?: string
+  autoFocus?: boolean
   placeholder?: string
   autoComplete?: string
   autoCapitalize?: string

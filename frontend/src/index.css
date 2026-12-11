@@ -2649,3 +2649,167 @@ button.cal-cell:hover {
 .note-ok {
   color: var(--success);
 }
+
+/* ---- Milestone 4B: money, and stays entered late ------------------------------------------- */
+
+:root {
+  /* Text on light backgrounds; the plain warning colour is too pale for words (WCAG 4.5:1). */
+  --warning-text: #84561a;
+  --warning-soft: #fbf3e6;
+}
+
+/* iPhone Safari draws date fields its own way: without this they can shrink, centre their text,
+   or look empty. They stay full width, as tall as other fields, and left-aligned. */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-height: var(--control);
+  line-height: var(--control);
+  text-align: left;
+}
+
+input[type='date']::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
+.date-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.note-late {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.note-warn {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.note-warn > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.late-tag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.due {
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.quick-item .due {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.btn-small {
+  padding: 0 12px;
+}
+
+.money-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.money-sum {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.money-sum > div {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.money-sum dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.money-sum dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.money-totals {
+  margin-bottom: var(--s2);
+}
+
+.money-list {
+  margin-top: var(--s2);
+}
+
+.money-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.money-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.money-list .voided strong {
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+
+/* The whole figure card opens the list behind it. */
+.kpi-link {
+  position: relative;
+}
+
+.kpi-link dt a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.kpi-link dt a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.kpi-link:hover {
+  border-color: var(--border-control);
+}
+
+/* Money figures such as ₹12,34,567.00 must never push a phone page sideways (which makes the
+   phone zoom out and shifts the tab bar). The figure shrinks with the screen and may wrap. */
+.kpi-figure {
+  min-width: 0;
+}
+
+.kpi-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kpi-money .kpi-value {
+  font-size: clamp(20px, 6.5vw, 32px);
+}

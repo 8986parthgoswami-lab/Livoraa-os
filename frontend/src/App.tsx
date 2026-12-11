@@ -8,6 +8,7 @@ import { Settings } from './features/auth/Settings'
 import { SignIn } from './features/auth/SignIn'
 import { BookingDetail } from './features/bookings/BookingDetail'
 import { Bookings } from './features/bookings/Bookings'
+import { Money } from './features/money/Money'
 import { Calendar } from './features/bookings/Calendar'
 import { Overview } from './features/overview/Overview'
 import { QuickHost } from './features/quick/QuickActions'
@@ -224,6 +225,7 @@ function Workplace({
         >
           {section === 'overview' && <Overview />}
           {section === 'calendar' && <Calendar />}
+          {section === 'money' && <Money />}
           {section === 'bookings' && !bookingId && <Bookings />}
           {bookingId && <BookingDetail key={bookingId} id={bookingId} />}
           {section === 'properties' && !propertyId && <Properties />}
