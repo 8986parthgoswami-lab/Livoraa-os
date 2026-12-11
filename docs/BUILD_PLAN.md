@@ -38,8 +38,8 @@ stays entered late (two years back, separate check-in and check-out fields, kept
 **Acceptance:** payment ≤ 4 taps, expense ≤ 5 taps; totals tie exactly to entries; no double
 counting; every role tested on every money route.
 
-**Status:** built and tested on the test database. **Migration 0005 not yet applied to the live
-database** (owner to approve after the results). Owner's iPhone checks: `docs/MANUAL_CHECKS_4B.md`.
+**Status:** built and tested on the test database. Migration 0005 is on the live database (applied
+by 2026-12-10 19:12, see DEV_LOG). Owner's iPhone checks: `docs/MANUAL_CHECKS_4B.md`.
 
 ## 4C — Booking vouchers (owner instruction 2026-12-11: Step 1 only)
 Voucher PDF made from the current booking on every request (ReportLab, bundled OFL fonts), following
@@ -51,8 +51,8 @@ website, Instagram, tagline, locations line). Migration 0006: six optional colum
 detail is missing; cancelled/no-show bookings have none; access exactly as the booking (reception yes,
 housekeeping and other businesses no); every generation logged; downloads in desktop and phone browsers.
 
-**Status:** built and tested on the test database (see DEV_LOG). Migration 0006 not applied to the
-live database. Owner's iPhone checks: `docs/MANUAL_CHECKS_4C.md`.
+**Status:** built and tested on the test database (see DEV_LOG). Migration 0006 applied to the live
+database 2026-12-11 with the owner's approval (see DEV_LOG). Owner's iPhone checks: `docs/MANUAL_CHECKS_4C.md`.
 
 **Next, awaiting owner approval:** the restructuring proposal (owned / part-owned / resale units),
 then 4D the Guests milestone below.
